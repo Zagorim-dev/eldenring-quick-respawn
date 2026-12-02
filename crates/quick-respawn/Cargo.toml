@@ -1,0 +1,29 @@
+[package]
+name = "quick-respawn"
+description = "Elden Ring mod DLL: offline respawn without a loading screen, and shorter loading screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "quick_respawn"
+crate-type = ["cdylib"]
+
+[dependencies]
+er-patch.workspace = true
+er-loading.workspace = true
+er-respawn.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+]

@@ -1,0 +1,68 @@
+name: CI
+
+# Every push and pull request is checked. A tag like v0.1.0-beta is also published as a GitHub
+# release, once the checks pass.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: powershell -File scripts/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/*.pdb
+            dist/release-notes.md
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          zip="dist/quick-respawn-$version.zip"
+          if [ ! -f "$zip" ]; then
+            echo "tag $TAG does not match the version in Cargo.toml" >&2
+            exit 1
+          fi
+          flags=(--title "Quick Respawn $version" --notes-file dist/release-notes.md --verify-tag)
+          case "$version" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" "$zip" "$zip.sha256" "dist/quick_respawn-$version.pdb" "${flags[@]}"

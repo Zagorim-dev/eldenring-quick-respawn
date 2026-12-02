@@ -1,0 +1,7 @@
+# The compiler every build uses. Hooks run on game threads, so a toolchain bump is a deliberate
+# step that gets tested in game. Keep `rust-version` in Cargo.toml in sync.
+[toolchain]
+channel = "1.100"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

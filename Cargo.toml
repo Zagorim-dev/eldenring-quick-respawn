@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/er-patch",
+    "crates/er-loading",
+    "crates/er-respawn",
+    "crates/quick-respawn",
+]
+
+[workspace.package]
+version = "0.1.0-beta"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+# Same as rust-toolchain.toml.
+rust-version = "1.100"
+
+[workspace.dependencies]
+er-patch = { path = "crates/er-patch" }
+er-loading = { path = "crates/er-loading" }
+er-respawn = { path = "crates/er-respawn" }
+windows = "0.61"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+# Symbols (PDB) so crash dumps name our functions.
+debug = 1
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+# Hooks run inside `catch_unwind`: a panic switches the mod off instead of ending the game.
+panic = "unwind"

@@ -1,0 +1,24 @@
+[package]
+name = "er-patch"
+description = "In-process memory access, code patching and inline hooks for Elden Ring mods"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Extra tooling that release builds leave out.
+devtools = ["windows/Win32_System_Diagnostics_ToolHelp"]
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+]

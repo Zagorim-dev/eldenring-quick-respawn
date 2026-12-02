@@ -1,0 +1,10 @@
+profileVersion = "v1"
+# Offline only: the mod changes game memory and must never run online.
+start_online = false
+disable_arxan = true
+
+[[supports]]
+game = "eldenring"
+
+[[natives]]
+path = "quick_respawn.dll"

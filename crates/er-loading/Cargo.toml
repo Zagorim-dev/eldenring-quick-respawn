@@ -1,0 +1,28 @@
+[package]
+name = "er-loading"
+description = "Shorter Elden Ring loading screens: changes that apply only while the screen is fully black"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Extra tooling that release builds leave out.
+devtools = ["er-patch/devtools"]
+
+[dependencies]
+er-patch.workspace = true
+# Singleton registry scan for CSFade.
+from-singleton = "3.0.1"
+pelite = "0.10"
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Memory",
+]
