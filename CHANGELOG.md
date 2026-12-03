@@ -5,10 +5,6 @@
 - `quick_respawn = true` and `false` work again, as `enabled` and `disabled`. A misspelt value
   still switches quick respawn off.
 
-Coming from 0.1.0-beta? This version also has everything listed under 0.2.0-beta in the
-[changelog](https://github.com/Zagorim-dev/eldenring-quick-respawn/blob/main/CHANGELOG.md),
-including the advanced settings that were renamed or removed.
-
 ## 0.2.0-beta
 
 - `respawn_at_gate` also applies when a Stake of Marika is near: the Stake / grace choice is
