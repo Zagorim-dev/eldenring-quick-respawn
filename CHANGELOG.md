@@ -6,6 +6,7 @@
   not shown.
 - `respawn_at_gate` works the same with `boss_only` and `enabled` and at every `respawn_speed`,
   also when the boss dies just after you.
+- `respawn_speed = fast` leaves "YOU DIED" on screen just long enough to be read.
 - Advanced settings are simpler: `you_died_seconds` is the time from "YOU DIED" appearing to the
   respawn (`game` keeps the game's own timing), `death_speed` works on its own, and
   `boss_voice_lines` sets what happens to a boss's line. A setting you write is always used

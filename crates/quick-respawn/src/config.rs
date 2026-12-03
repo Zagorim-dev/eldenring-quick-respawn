@@ -169,7 +169,7 @@ impl Speed {
             },
             Self::Fast => Options {
                 death_speed: 2.0,
-                you_died_seconds: Some(0.0),
+                you_died_seconds: Some(FAST_YOU_DIED_SECONDS),
                 fog_in_seconds: FAST_FOG_SECONDS,
                 fast_cover: true,
                 fast_uncover: false,
@@ -193,6 +193,10 @@ impl Speed {
         }
     }
 }
+
+/// `fast`: the cover starts once "YOU DIED" has been readable for a moment (the letters take
+/// about 1.3 s to appear).
+const FAST_YOU_DIED_SECONDS: f32 = 2.0;
 
 /// The fog's time under the faster presets, seconds.
 const FAST_FOG_SECONDS: f32 = 0.15;
@@ -765,7 +769,7 @@ mod tests {
     fn death_speed_is_read_within_its_range() {
         let defaults = Config::default().respawn;
         assert_eq!(defaults.death_speed, 2.0);
-        assert_eq!(defaults.you_died_seconds, Some(0.0));
+        assert_eq!(defaults.you_died_seconds, Some(2.0));
         let (config, notes) = parse("death_speed = 3\n");
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(config.respawn.death_speed, 3.0);
@@ -854,7 +858,7 @@ mod tests {
                 (
                     true,
                     2.0,
-                    Some(0.0),
+                    Some(2.0),
                     true,
                     false,
                     2.0,

@@ -26,7 +26,7 @@ The file may be saved as UTF-8 or UTF-16. A file that cannot be read is never ov
 | Setting | `safe` | `fast` (default) | `instant` |
 |---|---|---|---|
 | `death_speed` | `1` | `2` | `8` |
-| `you_died_seconds` | `game` | `0` | `0` |
+| `you_died_seconds` | `game` | `2` | `0` |
 | `fast_cover` | `false` | `true` | `true` |
 | `fast_uncover` | `false` | `false` | `true` |
 | `stand_up_speed` | `1` | `2` | `20` |
