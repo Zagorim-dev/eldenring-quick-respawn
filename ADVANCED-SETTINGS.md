@@ -104,6 +104,15 @@ With the game's own stand-up speed this takes a bit over 2 seconds. `fade_in_tim
 a safety limit: if these steps take longer, the screen fades in anyway, and after 5 seconds of
 black it always does.
 
+## Respawning at the fog gate
+
+With `respawn_at_gate = true`, a boss death that the quick respawn handles puts you in front of
+the fog gate, also when a Stake of Marika is in reach: the Stake / grace choice is not shown. It
+works the same with `boss_only` and `enabled` and at every `respawn_speed`, also when the boss
+dies just after you.
+Deaths outside a boss fight, and deaths that use the normal loading screen, respawn as in the
+game (with its choice, if there is a Stake).
+
 ## Log
 
 `quick_respawn.log` sits next to the DLL; the previous session is kept as

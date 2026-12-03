@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `respawn_at_gate` also applies when a Stake of Marika is near: the Stake / grace choice is
+  not shown.
 - `respawn_at_gate` works the same with `boss_only` and `enabled` and at every `respawn_speed`,
   also when the boss dies just after you.
 - Fixed: in the open world, some map scripts stayed stopped after a quick respawn until the

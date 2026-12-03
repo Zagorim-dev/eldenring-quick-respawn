@@ -187,10 +187,6 @@ fn retry_point(base: usize) -> Option<usize> {
     retry_manager(base).and_then(|retry| mem::read::<usize>(retry + RETRY_POINT))
 }
 
-fn no_retry_point(base: usize) -> bool {
-    retry_point(base) == Some(0)
-}
-
 /// A Stake / grace choice will open for this death; read before the death-timed cover starts.
 /// The game sets the retry point (to what [`RETRY_PICK`] returns) only on the frame the player's
 /// dead bit turns on, which can come after the "YOU DIED" letters, so its pick is asked too.
@@ -332,7 +328,10 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
             );
             return false;
         }
-        if !no_retry_point(base) {
+        // An unreadable retry point is the game's to handle.
+        let retry = retry_point(base);
+        if retry.is_none() || choice_opens(retry != Some(0), || gate_takes_death(base, fight_noted))
+        {
             // The game opens the Stake / grace choice; `finish_stock_choice` decides. The dialog
             // must be seen: no death-timed cover over it.
             end_early_cover();

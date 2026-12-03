@@ -300,8 +300,11 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
                 return;
             }
             // A Stake / grace choice will open: the death step would drop the cover to show the
-            // dialog, and the respawn after the choice plays its own.
-            if choice_coming(base) {
+            // dialog, and the respawn after the choice plays its own. Not on the gate route, which
+            // opens no choice.
+            if choice_opens(choice_coming(base), || {
+                gate_takes_death(base, || boss_seen(base))
+            }) {
                 EARLY_COVER.store(EARLY_SKIPPED, Relaxed);
                 return;
             }

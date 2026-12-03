@@ -58,7 +58,7 @@ apply about two seconds after you save.
 | `quick_respawn` | `boss_only` | `boss_only`: only deaths with a boss health bar on screen. `enabled`: every death. `disabled`: none. |
 | `respawn_effect` | `black` | What hides the world reset: `black` (plain fade), `grace` (a spark of grace grows and reveals the world), `grace_veil` (the same over your frozen death scene), `gold_fog` or `grey_fog` (a fog wall closes in and parts). |
 | `respawn_speed` | `fast` | `safe`: the game's own death timing, only the loading screen is replaced. `fast`: death plays twice as fast and you stand up quickly. `instant`: as short as possible. |
-| `respawn_at_gate` | `false` | After a boss death, respawn in front of the boss's fog gate instead of at the grace. |
+| `respawn_at_gate` | `false` | After a boss death, respawn in front of the boss's fog gate instead of at the grace or a Stake of Marika. |
 | `kill_key` | `off` | A function key (`F1` to `F24`) that kills your character, for practice. |
 | `faster_loading_screens` | `true` | Shorter loading screens for normal respawns, fast travel and area changes. |
 | `log_level` | `verbose` | `verbose`, `normal`, `error` or `off`. |

@@ -2,7 +2,8 @@
 //! instead of at the grace. The position is GameMan's last standing pose, which the game keeps
 //! for a reload mid-fight and which stops following the player inside a boss arena. The revive
 //! happens in the player's own block; the grace's block is neither checked nor used
-//! ([`gate_route`]), except by a fallback to the game's loading respawn. Main thread.
+//! ([`gate_route`]), except by a fallback to the game's loading respawn. A Stake of Marika in
+//! reach does not change it: the gate takes the death and no choice opens. Main thread.
 
 use super::*;
 
@@ -160,6 +161,25 @@ pub(super) fn gate_route(
     gate_check(valid, block, source, boss_fight())
 }
 
+/// Whether the main player's death now is on the gate route ([`gate_route`]). Such a death goes to
+/// the gate even when a Stake of Marika is in reach: the Stake / grace choice is not opened.
+pub(super) fn gate_takes_death(base: usize, boss_fight: impl FnOnce() -> bool) -> bool {
+    let Some(game_man) = game_man(base) else {
+        return false;
+    };
+    let Some(source) = main_player(base).and_then(|player| mem::read::<u32>(player + CHR_BLOCK))
+    else {
+        return false;
+    };
+    gate_route(game_man, source, boss_fight).is_ok()
+}
+
+/// Whether the game is left to open its Stake / grace choice: a retry point is set and the gate
+/// does not take the death.
+pub(super) fn choice_opens(retry_point: bool, gate: impl FnOnce() -> bool) -> bool {
+    retry_point && !gate()
+}
+
 /// The gate pose of a death on the gate route ([`gate_route`]), placed by the game's own restore
 /// (what a load does with the saved pose), or `None`. Records the outcome in [`GATE_DECISION`].
 pub(super) fn gate_pose(base: usize, context: &ProbeContext) -> Option<(Vector, Vector)> {
@@ -199,6 +219,14 @@ mod tests {
         assert_eq!(gate_check(true, 7, 8, true), Err(SKIP_OTHER_BLOCK));
         assert_eq!(gate_check(true, 7, 7, false), Err(SKIP_NO_FIGHT));
         assert_eq!(gate_check(false, 7, 8, false), Err(SKIP_NO_POSE));
+    }
+
+    #[test]
+    fn the_gate_wins_over_a_stake_choice() {
+        assert!(choice_opens(true, || false), "Stake in reach, no gate");
+        assert!(!choice_opens(true, || true), "the gate takes the death");
+        // No Stake: nothing to open, and the gate is not even asked.
+        assert!(!choice_opens(false, || panic!("asked without a Stake")));
     }
 
     #[test]
