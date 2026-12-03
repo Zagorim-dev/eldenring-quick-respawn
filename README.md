@@ -137,6 +137,9 @@ The mod is free and will stay free. If you enjoy it, tips are welcome on
 
 This mod was developed with AI assistance, for the reverse engineering as well as the code.
 
+It ships no generated images, textures or audio. The transition effects are shaders: the grace
+light and the fog are drawn by math, every frame.
+
 ## Disclaimer
 
 This is an unofficial fan project. It is not affiliated with or endorsed by FromSoftware or
