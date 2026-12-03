@@ -19,11 +19,6 @@ const EXIT_SLOW: u64 = 4;
 /// The character's sparks end this long after the hold point, whatever the options (`grace.hlsl`
 /// `G4_SPARK_END_S`): a clearing lasts at least this long after its hold point.
 pub(super) const SPARKS_END_US: u64 = 2_980_000;
-/// Fast-cover option: longest fade-in.
-pub(super) const FAST_IN_US: u64 = 150_000;
-/// Fast-uncover option: longest clearing of the looks whose clearing is the cover-out itself
-/// (fogs, black).
-pub(super) const FAST_OUT_US: u64 = 150_000;
 
 /// The "YOU DIED" letters fade in over this long on a death-timed cover, and the uncover waits
 /// until they have shown this long at full (so they stay readable; fast cover skips the wait).
@@ -123,15 +118,6 @@ pub(super) fn covered_duration_met(now: u64, started: u64, duration: Duration) -
     now.saturating_sub(started) >= duration.as_micros() as u64
 }
 
-/// Fade-in length for a configured `in_len`: fast cover caps it.
-pub(super) fn envelop_len(in_len: u64, fast_cover: bool) -> u64 {
-    if fast_cover {
-        in_len.min(FAST_IN_US)
-    } else {
-        in_len
-    }
-}
-
 /// A clearing's layout: its whole length (µs, shader c3.z) and the uncover's slowdown (c6.y).
 /// The hold point of a held clearing is its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,19 +127,12 @@ pub(super) struct Timing {
 }
 
 /// The clearing of `look` for a cover-out of `out` µs (0 = no clearing):
-/// - fogs and black: the cover-out itself (at most [`FAST_OUT_US`] with fast uncover);
+/// - fogs and black: the cover-out itself;
 /// - Grace: see [`grace_timing`].
 pub(super) fn timing(look: Look, out: u64, fast_uncover: bool) -> Timing {
     match look {
         Look::Grace | Look::GraceVeil => grace_timing(out, fast_uncover),
-        Look::GreyFog | Look::GoldFog | Look::Black => Timing {
-            len: if fast_uncover {
-                out.min(FAST_OUT_US)
-            } else {
-                out
-            },
-            slow: 1,
-        },
+        Look::GreyFog | Look::GoldFog | Look::Black => Timing { len: out, slow: 1 },
     }
 }
 
@@ -352,27 +331,17 @@ mod tests {
     }
 
     #[test]
-    fn fast_cover_caps_the_fade_in() {
-        assert_eq!(envelop_len(550_000, false), 550_000);
-        assert_eq!(envelop_len(550_000, true), FAST_IN_US);
-        assert_eq!(envelop_len(100_000, true), 100_000);
-    }
-
-    #[test]
-    fn fog_and_black_clear_over_the_cover_out_and_fast_uncover_shortens_it() {
+    fn fog_and_black_clear_over_the_cover_out_whatever_the_fast_option() {
         for look in [Look::GreyFog, Look::GoldFog, Look::Black] {
-            let normal = timing(look, 900_000, false);
-            assert_eq!(
-                normal,
-                Timing {
-                    len: 900_000,
-                    slow: 1
-                },
-                "{look:?}"
-            );
-            assert_eq!(timing(look, 900_000, true).len, FAST_OUT_US, "{look:?}");
-            assert_eq!(timing(look, 100_000, true).len, 100_000, "already short");
             for fast in [false, true] {
+                assert_eq!(
+                    timing(look, 900_000, fast),
+                    Timing {
+                        len: 900_000,
+                        slow: 1
+                    },
+                    "{look:?}"
+                );
                 assert_eq!(timing(look, 0, fast).len, 0, "no cover-out, no clearing");
             }
         }

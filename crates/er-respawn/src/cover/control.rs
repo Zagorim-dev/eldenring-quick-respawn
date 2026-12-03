@@ -6,8 +6,8 @@ use std::time::Duration;
 use super::look::Look;
 use super::state::*;
 use super::timeline::{
-    self, COVERED, DISSIPATE, ENVELOP, IDLE, banner_ready_at, clearing_covered_at, envelop_len,
-    paced, reveal_due_at, reveal_released_start, seconds_to_us, settle_left,
+    self, COVERED, DISSIPATE, ENVELOP, IDLE, banner_ready_at, clearing_covered_at, paced,
+    reveal_due_at, reveal_released_start, seconds_to_us, settle_left,
 };
 use super::{render, timeline::covered_duration_met};
 
@@ -26,7 +26,7 @@ pub(crate) fn ready() -> bool {
 }
 
 /// Starts a cover of `look` over `in_seconds`; [`dissipate`] will clear it over `out_seconds`
-/// (both before the look's own adjustments).
+/// (before the look's own adjustments).
 pub(crate) fn envelop(look: Look, in_seconds: f32, out_seconds: f32) {
     let now = now_us();
     LOOK.store(look.code(), SeqCst);
@@ -41,7 +41,7 @@ pub(crate) fn envelop(look: Look, in_seconds: f32, out_seconds: f32) {
     // Not opaque yet: a clearing that starts before the first opaque frame sets it.
     COVERED_AT.store(0, SeqCst);
     OUT_LEN.store(seconds_to_us(out_seconds), SeqCst);
-    let len = envelop_len(seconds_to_us(in_seconds), fast_cover());
+    let len = seconds_to_us(in_seconds);
     ENVELOP_START.store(now, SeqCst);
     ENVELOP_LEN.store(len, SeqCst);
     PHASE_START.store(now, SeqCst);

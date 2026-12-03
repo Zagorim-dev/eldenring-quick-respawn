@@ -158,7 +158,6 @@ impl Speed {
         };
         match self {
             Self::Safe => Options {
-                death_timed_cover: false,
                 death_speed: 1.0,
                 you_died_seconds: None,
                 fast_cover: false,
@@ -169,9 +168,9 @@ impl Speed {
                 ..base
             },
             Self::Fast => Options {
-                death_timed_cover: true,
                 death_speed: 2.0,
                 you_died_seconds: Some(0.0),
+                fog_in_seconds: FAST_FOG_SECONDS,
                 fast_cover: true,
                 fast_uncover: false,
                 stand_up_speed: 2.0,
@@ -180,9 +179,10 @@ impl Speed {
                 ..base
             },
             Self::Instant => Options {
-                death_timed_cover: true,
                 death_speed: 8.0,
                 you_died_seconds: Some(0.0),
+                fog_in_seconds: FAST_FOG_SECONDS,
+                fog_out_seconds: FAST_FOG_SECONDS,
                 fast_cover: true,
                 fast_uncover: true,
                 stand_up_speed: 20.0,
@@ -194,18 +194,39 @@ impl Speed {
     }
 }
 
+/// The fog's time under the faster presets, seconds.
+const FAST_FOG_SECONDS: f32 = 0.15;
+
+/// `boss_voice_lines`: what happens to a boss's line at the player's death, as
+/// (`skip_boss_voice_lines`, `cut_boss_voice_lines`).
+fn parse_voice_lines(value: &str) -> Option<(bool, bool)> {
+    match value.to_ascii_lowercase().as_str() {
+        "wait" => Some((false, false)),
+        "play_on" => Some((true, false)),
+        "cut" => Some((true, true)),
+        _ => None,
+    }
+}
+
+/// The `boss_voice_lines` value the options amount to.
+fn voice_lines_name(options: &Options) -> &'static str {
+    match (options.skip_boss_voice_lines, options.cut_boss_voice_lines) {
+        (_, true) => "cut",
+        (true, false) => "play_on",
+        (false, false) => "wait",
+    }
+}
+
 /// Settings whose base value comes from `respawn_speed` or `faster_loading_screens`.
-const PRESET_KEYS: [&str; 13] = [
-    "death_timed_cover",
+const PRESET_KEYS: [&str; 11] = [
     "death_speed",
     "you_died_seconds",
+    "fog_in_seconds",
+    "fog_out_seconds",
+    "boss_voice_lines",
     "fast_cover",
-    "grace_fast_cover",
     "fast_uncover",
-    "grace_fast_uncover",
     "stand_up_speed",
-    "skip_boss_voice_lines",
-    "cut_boss_voice_lines",
     "fast_loading",
     "parallel_loading_setup",
     "fast_weather_transitions",
@@ -317,40 +338,16 @@ fn parse_you_died(value: &str) -> Option<Option<f32>> {
     }
 }
 
-/// Why `key`, changed from the preset's value, does nothing with the other options; `None` when
-/// it applies.
-fn unused_reason(key: &str, options: &Options, base: &Options) -> Option<String> {
-    let o = options;
-    let fog = matches!(o.effect, Effect::GreyFog | Effect::GoldFog);
-    let changed = match key {
-        "fog_in_seconds" => o.fog_in_seconds != base.fog_in_seconds,
-        "fog_out_seconds" => o.fog_out_seconds != base.fog_out_seconds,
-        "death_speed" => o.death_speed != base.death_speed,
-        "stand_up_speed" => o.stand_up_speed != base.stand_up_speed,
-        "skip_boss_voice_lines" => o.skip_boss_voice_lines != base.skip_boss_voice_lines,
-        _ => false,
-    };
-    let reason = match key {
-        "fog_in_seconds" | "fog_out_seconds" if !fog => format!(
+/// Why `key`, written in the file, does nothing with the other options; `None` when it applies.
+fn unused_reason(key: &str, options: &Options) -> Option<String> {
+    let fog_time = matches!(key, "fog_in_seconds" | "fog_out_seconds");
+    let fog = matches!(options.effect, Effect::GreyFog | Effect::GoldFog);
+    (fog_time && !fog).then(|| {
+        format!(
             "only grey_fog and gold_fog use it (respawn_effect = {})",
-            o.effect.name()
-        ),
-        "death_speed" if !o.death_timed_cover => "it needs death_timed_cover = true".into(),
-        "stand_up_speed" if o.fast_uncover => "fast_uncover plays the stand-up at 20x".into(),
-        // `cut_boss_voice_lines` always applies: a cut line is never waited for.
-        "skip_boss_voice_lines" if o.cut_boss_voice_lines && !o.skip_boss_voice_lines => {
-            "cut_boss_voice_lines never waits for a boss's line".into()
-        }
-        _ => return None,
-    };
-    changed.then_some(reason)
-}
-
-/// `grace_fast_cover` and `grace_fast_uncover` are aliases.
-fn canonical(key: &str) -> &str {
-    key.strip_prefix("grace_")
-        .filter(|rest| matches!(*rest, "fast_cover" | "fast_uncover"))
-        .unwrap_or(key)
+            options.effect.name()
+        )
+    })
 }
 
 /// What an invalid value of `key` leaves in place.
@@ -381,13 +378,13 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
         };
         let key = key.trim().to_ascii_lowercase();
         // The same setting twice: the last valid line wins.
-        if let Some(&(first, ref other, _)) = lines
+        if let Some(&(first, _, _)) = lines
             .iter()
-            .find(|(_, seen, _): &&(usize, String, &str)| canonical(seen) == canonical(&key))
+            .find(|(_, seen, _): &&(usize, String, &str)| *seen == key)
         {
             notes.push((
                 number,
-                format!("{key} is also set on line {first} ({other}); the last valid line wins"),
+                format!("{key} is also set on line {first}; the last valid line wins"),
             ));
         }
         lines.push((number, key, value.trim()));
@@ -429,17 +426,17 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
                 parse_bool(value).map(|v| config.loading.fast_weather_transitions = v)
             }
             "choice_without_blackout" => parse_bool(value).map(|v| r.skip_choice_blackout = v),
-            "skip_boss_voice_lines" => parse_bool(value).map(|v| r.skip_boss_voice_lines = v),
-            "cut_boss_voice_lines" => parse_bool(value).map(|v| r.cut_boss_voice_lines = v),
+            "boss_voice_lines" => parse_voice_lines(value).map(|(skip, cut)| {
+                r.skip_boss_voice_lines = skip;
+                r.cut_boss_voice_lines = cut;
+            }),
             "respawn_at_gate" => parse_bool(value).map(|v| r.respawn_at_gate = v),
             "respawn_effect" => Effect::parse(value).map(|v| r.effect = v),
-            "fast_cover" | "grace_fast_cover" => parse_bool(value).map(|v| r.fast_cover = v),
-            "fast_uncover" | "grace_fast_uncover" => parse_bool(value).map(|v| r.fast_uncover = v),
-            "death_timed_cover" => parse_bool(value).map(|v| r.death_timed_cover = v),
+            "fast_cover" => parse_bool(value).map(|v| r.fast_cover = v),
+            "fast_uncover" => parse_bool(value).map(|v| r.fast_uncover = v),
             "death_speed" => parse_in(value, 1.0, 8.0).map(|v| r.death_speed = v),
             "fog_in_seconds" => parse_in(value, 0.0, 0.8).map(|v| r.fog_in_seconds = v),
             "fog_out_seconds" => parse_in(value, 0.0, 2.0).map(|v| r.fog_out_seconds = v),
-            "black_fade_duration" => parse_in(value, 0.0, 0.8).map(|v| r.black_fade_seconds = v),
             "you_died_seconds" => parse_you_died(value).map(|v| r.you_died_seconds = v),
             "stand_up_speed" => parse_in(value, 1.0, 20.0).map(|v| r.stand_up_speed = v),
             "fade_in_timeout_ms" => parse_in(value, 0, 4_500).map(|v| r.camera_max_wait_ms = v),
@@ -460,7 +457,7 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
     config.respawn.boss_only = config.quick_respawn == Mode::BossOnly;
     // Only here: the effect may be set below the options it decides.
     for (number, key) in set {
-        if let Some(reason) = unused_reason(&key, &config.respawn, &base) {
+        if let Some(reason) = unused_reason(&key, &config.respawn) {
             notes.push((number, format!("{key} has no effect: {reason}")));
         }
     }
@@ -487,9 +484,9 @@ pub(crate) fn describe(config: &Config) -> String {
     format!(
         "quick_respawn={} respawn_speed={} (overridden: {overridden}) \
          respawn_effect={} fog_in_seconds={} fog_out_seconds={} \
-         fast_cover={} fast_uncover={} death_timed_cover={} death_speed={} \
-         black_fade_duration={} you_died_seconds={:?} stand_up_speed={} fade_in_timeout_ms={} \
-         choice_without_blackout={} skip_boss_voice_lines={} cut_boss_voice_lines={} \
+         fast_cover={} fast_uncover={} death_speed={} \
+         you_died_seconds={:?} stand_up_speed={} fade_in_timeout_ms={} \
+         choice_without_blackout={} boss_voice_lines={} \
          respawn_at_gate={} kill_key={kill_key} \
          disable_after_crash={} fast_loading={} \
          parallel_loading_setup={} fast_weather_transitions={} log_level={}; in effect: \
@@ -502,15 +499,12 @@ pub(crate) fn describe(config: &Config) -> String {
         r.fog_out_seconds,
         r.fast_cover,
         r.fast_uncover,
-        r.death_timed_cover,
         r.death_speed,
-        r.black_fade_seconds,
         r.you_died_seconds,
         r.stand_up_speed,
         r.camera_max_wait_ms,
         r.skip_choice_blackout,
-        r.skip_boss_voice_lines,
-        r.cut_boss_voice_lines,
+        voice_lines_name(r),
         r.respawn_at_gate,
         config.disable_after_crash,
         config.loading.fast_loading,
@@ -533,90 +527,33 @@ mod tests {
     use super::*;
     use er_respawn::{CAMERA_MAX_WAIT_MS, DEFAULT_BLACK_FADE_SECONDS};
 
-    fn settings(config: &Config) -> (Mode, LogLevel, bool, Options, LoadingLevers) {
-        (
-            config.quick_respawn,
-            config.log_level,
-            config.disable_after_crash,
-            config.respawn,
-            config.loading,
-        )
-    }
-
+    /// Keys that are not settings: each is reported and changes nothing.
     #[test]
-    fn the_earlier_default_file_keeps_its_settings() {
-        let (config, notes) = parse(include_str!("../testdata/legacy_default.ini"));
-        assert!(notes.is_empty(), "{notes:?}");
-        let respawn = Options {
-            effect: Effect::Grace,
-            black_fade_seconds: 0.12,
-            fog_in_seconds: 0.55,
-            fog_out_seconds: 0.9,
-            fast_cover: false,
-            fast_uncover: false,
-            death_timed_cover: true,
-            death_speed: 2.0,
-            stand_up_speed: 1.0,
-            you_died_seconds: Some(0.0),
-            camera_max_wait_ms: 3_000,
-            skip_choice_blackout: true,
-            skip_boss_voice_lines: false,
-            cut_boss_voice_lines: false,
-            respawn_at_gate: false,
-            boss_only: false,
-            kill_key: None,
-        };
-        let loading = LoadingLevers {
-            fast_loading: true,
-            parallel_loading_setup: true,
-            fast_weather_transitions: true,
-        };
-        assert_eq!(
-            settings(&config),
-            (Mode::Enabled, LogLevel::Normal, true, respawn, loading)
-        );
-    }
-
-    /// A written `skip_boss_voice_lines = false` wins over `fast_cover`.
-    #[test]
-    fn an_earlier_player_file_keeps_its_settings() {
-        let (config, notes) = parse(include_str!("../testdata/legacy_player.ini"));
-        assert!(notes.is_empty(), "{notes:?}");
-        let respawn = Options {
-            effect: Effect::GraceVeil,
-            black_fade_seconds: 0.12,
-            fog_in_seconds: 0.55,
-            fog_out_seconds: 0.9,
-            fast_cover: true,
-            fast_uncover: false,
-            death_timed_cover: true,
-            death_speed: 3.0,
-            stand_up_speed: 2.0,
-            you_died_seconds: Some(0.0),
-            camera_max_wait_ms: 3_000,
-            skip_choice_blackout: true,
-            skip_boss_voice_lines: false,
-            cut_boss_voice_lines: false,
-            respawn_at_gate: true,
-            boss_only: false,
-            kill_key: None,
-        };
-        assert_eq!(
-            settings(&config),
-            (
-                Mode::Enabled,
-                LogLevel::Normal,
-                true,
-                respawn,
-                LoadingLevers::default()
-            )
-        );
-        let used = config.respawn.resolved();
-        assert!(used.fast_cover, "fast cover still applies");
-        assert!(
-            !used.skip_voice_lines && !used.cut_voice_lines,
-            "the line is waited for, as the file says"
-        );
+    fn keys_that_are_not_settings_are_reported_and_change_nothing() {
+        let keys = [
+            "death_timed_cover = false",
+            "black_fade_duration = 0.5",
+            "skip_boss_voice_lines = false",
+            "cut_boss_voice_lines = true",
+            "grace_fast_cover = false",
+            "grace_fast_uncover = true",
+        ];
+        for line in keys {
+            let (config, notes) = parse(&format!("{line}\n"));
+            assert_eq!(config, Config::default(), "{line}");
+            assert_eq!(notes.len(), 1, "{line}: {notes:?}");
+            assert!(
+                notes[0].starts_with("line 1: unknown setting '"),
+                "{notes:?}"
+            );
+        }
+        // Beside real settings: those still apply.
+        let (config, notes) =
+            parse("death_timed_cover = false\nyou_died_seconds = 3\ncut_boss_voice_lines = true\n");
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert_eq!(config.respawn.you_died_seconds, Some(3.0));
+        assert!(!config.respawn.cut_boss_voice_lines);
+        assert_eq!(config.overridden, ["you_died_seconds"]);
     }
 
     #[test]
@@ -625,14 +562,7 @@ mod tests {
             parse("respawn_effect = black\nrespawn_effect = gold_fog\nfast_cover = false\n");
         assert_eq!(config.respawn.effect, Effect::GoldFog);
         assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].starts_with("line 2: respawn_effect is also set on line 1"));
-        // The `grace_` alias sets the same option.
-        let (config, notes) = parse("grace_fast_cover = true\nfast_cover = false\n");
-        assert!(!config.respawn.fast_cover);
-        assert!(
-            notes[0].contains("fast_cover is also set on line 1 (grace_fast_cover)"),
-            "{notes:?}"
-        );
+        assert!(notes[0].starts_with("line 2: respawn_effect is also set on line 1;"));
         // An invalid later line keeps the earlier value (not the default effect, to tell the
         // two apart).
         let (config, notes) = parse("respawn_effect = gold_fog\nrespawn_effect = purple\n");
@@ -675,8 +605,8 @@ mod tests {
         assert_eq!(
             config,
             Config::default(),
-            "default_settings.ini and Config::default() must agree: a line missing from an \
-             older file or an invalid value falls back to Config::default()"
+            "default_settings.ini and Config::default() must agree: a missing line falls back \
+             to Config::default()"
         );
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(config.log_level, LogLevel::Verbose, "detail for reports");
@@ -716,7 +646,7 @@ mod tests {
 
     #[test]
     fn any_editor_encoding_decodes_to_the_same_settings() {
-        let text = "quick_respawn = false\n";
+        let text = "quick_respawn = disabled\n";
         let utf16 = |bom: u16, swap: bool| -> Vec<u8> {
             std::iter::once(bom)
                 .chain(text.encode_utf16())
@@ -734,7 +664,7 @@ mod tests {
             [&[0xef, 0xbb, 0xbf][..], text.as_bytes()].concat(),
             utf16(0xfeff, false),
             utf16(0xfeff, true),
-            b"# d\xe9sactiv\xe9\nquick_respawn = false\n".to_vec(),
+            b"# d\xe9sactiv\xe9\nquick_respawn = disabled\n".to_vec(),
         ] {
             let (config, notes) = parse(&decode(&bytes));
             assert!(notes.is_empty(), "{bytes:?}: {notes:?}");
@@ -777,13 +707,13 @@ mod tests {
     #[test]
     fn values_comments_and_case_are_accepted() {
         let (config, notes) = parse(
-            "Quick_Respawn = no ; trailing\nLOG_LEVEL=Verbose\nblack_fade_duration = 0.3 # x\n\
+            "Quick_Respawn = Disabled ; trailing\nLOG_LEVEL=Verbose\nstand_up_speed = 3 # x\n\
              fade_in_timeout_ms=0\nchoice_without_blackout = off\ndisable_after_crash=0\n",
         );
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(config.quick_respawn, Mode::Disabled);
         assert_eq!(config.log_level, LogLevel::Verbose);
-        assert_eq!(config.respawn.black_fade_seconds, 0.3);
+        assert_eq!(config.respawn.stand_up_speed, 3.0);
         assert_eq!(config.respawn.camera_max_wait_ms, 0);
         assert!(!config.respawn.skip_choice_blackout);
         assert!(!config.disable_after_crash);
@@ -806,44 +736,36 @@ mod tests {
     }
 
     #[test]
-    fn fast_options_and_the_death_timed_cover_work_with_every_effect() {
+    fn fast_options_and_the_death_settings_work_with_every_effect() {
         for effect in Effect::ALL {
-            for (cover, uncover) in [
-                ("fast_cover", "fast_uncover"),
-                ("grace_fast_cover", "grace_fast_uncover"),
-            ] {
-                let (config, notes) = parse(&format!(
-                    "respawn_effect = {}\n{cover} = true\n{uncover} = true\n\
-                     death_timed_cover = true\ndeath_speed = 3\n",
-                    effect.name()
-                ));
-                assert!(notes.is_empty(), "{effect:?} {cover}: {notes:?}");
-                let used = config.respawn.resolved();
-                assert!(used.fast_cover && used.fast_uncover, "{effect:?} {cover}");
-                assert!(used.death_timed, "{effect:?}");
-                assert_eq!(used.death_speed, 3.0);
-            }
+            let (config, notes) = parse(&format!(
+                "respawn_effect = {}\nfast_cover = true\nfast_uncover = true\n\
+                 you_died_seconds = 1\ndeath_speed = 3\n",
+                effect.name()
+            ));
+            assert!(notes.is_empty(), "{effect:?}: {notes:?}");
+            let used = config.respawn.resolved();
+            assert!(used.fast_cover && used.fast_uncover, "{effect:?}");
+            assert!(used.death_timed, "{effect:?}");
+            assert_eq!(used.death_speed, 3.0);
         }
         // Defaults left in the file are never noted as unused; only the repeated key is.
         let (_, notes) = parse(&format!("{DEFAULT_FILE}respawn_effect = black\n"));
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("respawn_effect is also set"), "{notes:?}");
-        let (_, notes) = parse("death_timed_cover = false\ndeath_speed = 3\n");
-        assert_eq!(
-            notes.len(),
-            1,
-            "death speed without the timed cover: {notes:?}"
-        );
+        // The death speed applies with the game's own "YOU DIED" time too.
+        let (config, notes) = parse("you_died_seconds = game\ndeath_speed = 3\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        let used = config.respawn.resolved();
+        assert!(!used.death_timed);
+        assert_eq!(used.death_speed, 3.0);
     }
 
     #[test]
-    fn death_timed_cover_options() {
+    fn death_speed_is_read_within_its_range() {
         let defaults = Config::default().respawn;
-        assert!(defaults.death_timed_cover);
         assert_eq!(defaults.death_speed, 2.0);
-        let (config, notes) = parse("death_timed_cover = false\n");
-        assert!(notes.is_empty(), "{notes:?}");
-        assert!(!config.respawn.death_timed_cover);
+        assert_eq!(defaults.you_died_seconds, Some(0.0));
         let (config, notes) = parse("death_speed = 3\n");
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(config.respawn.death_speed, 3.0);
@@ -855,7 +777,7 @@ mod tests {
     #[test]
     fn bad_lines_keep_defaults_and_note_their_line() {
         let (config, notes) = parse(
-            "black_fade_duration = 0.9\nfade_in_timeout_ms = -1\nlog_level = loud\nmystery = 1\n\
+            "death_speed = 0.9\nfade_in_timeout_ms = -1\nlog_level = loud\nmystery = 1\n\
              nonsense\nenabled = false\n",
         );
         assert_eq!(config, Config::default());
@@ -883,7 +805,7 @@ mod tests {
             config.quick_respawn.is_on(),
             "quick respawn keeps its own switch"
         );
-        let (config, _) = parse("quick_respawn = false\n");
+        let (config, _) = parse("quick_respawn = disabled\n");
         assert!(
             config.loading.any(),
             "loading levers do not follow quick_respawn"
@@ -904,9 +826,10 @@ mod tests {
         assert!(line.contains("death_timed=true"), "{line}");
         assert!(line.contains("in effect: cover_in=0.12"), "{line}");
         assert!(
-            line.contains("fast_uncover=true death_timed=true stand_up_speed=20"),
+            line.contains("fast_uncover=true death_timed=true stand_up_speed=5"),
             "{line}"
         );
+        assert!(line.contains(" boss_voice_lines=play_on "), "{line}");
         assert!(
             line.ends_with("skip_voice_lines=true cut_voice_lines=false"),
             "{line}"
@@ -920,19 +843,41 @@ mod tests {
     #[test]
     fn each_preset_sets_its_documented_values() {
         // (death-timed, death speed, YOU DIED, fast cover, fast uncover, stand-up used,
-        // line skipped, line cut)
+        // line skipped, line cut, fog in, fog out)
         let expected = [
             (
                 Speed::Safe,
-                (false, 1.0, None, false, false, 1.0, false, false),
+                (false, 1.0, None, false, false, 1.0, false, false, 0.55, 0.9),
             ),
             (
                 Speed::Fast,
-                (true, 2.0, Some(0.0), true, false, 2.0, true, false),
+                (
+                    true,
+                    2.0,
+                    Some(0.0),
+                    true,
+                    false,
+                    2.0,
+                    true,
+                    false,
+                    0.15,
+                    0.9,
+                ),
             ),
             (
                 Speed::Instant,
-                (true, 8.0, Some(0.0), true, true, 20.0, true, true),
+                (
+                    true,
+                    8.0,
+                    Some(0.0),
+                    true,
+                    true,
+                    20.0,
+                    true,
+                    true,
+                    0.15,
+                    0.15,
+                ),
             ),
         ];
         for (speed, values) in expected {
@@ -952,6 +897,8 @@ mod tests {
                     used.stand_up_speed,
                     used.skip_voice_lines,
                     used.cut_voice_lines,
+                    r.fog_in_seconds,
+                    r.fog_out_seconds,
                 ),
                 values,
                 "{speed:?}"
@@ -965,8 +912,6 @@ mod tests {
                 (
                     r.effect,
                     r.black_fade_seconds,
-                    r.fog_in_seconds,
-                    r.fog_out_seconds,
                     r.camera_max_wait_ms,
                     r.skip_choice_blackout,
                     r.respawn_at_gate,
@@ -974,8 +919,6 @@ mod tests {
                 (
                     defaults.effect,
                     defaults.black_fade_seconds,
-                    defaults.fog_in_seconds,
-                    defaults.fog_out_seconds,
                     defaults.camera_max_wait_ms,
                     defaults.skip_choice_blackout,
                     defaults.respawn_at_gate,
@@ -998,16 +941,16 @@ mod tests {
 
     #[test]
     fn written_settings_replace_the_preset_wherever_the_preset_line_is() {
-        let below = parse("respawn_speed = safe\ndeath_timed_cover = true\ndeath_speed = 3\n");
-        let above = parse("death_timed_cover = true\ndeath_speed = 3\nrespawn_speed = safe\n");
+        let below = parse("respawn_speed = safe\nstand_up_speed = 4\ndeath_speed = 3\n");
+        let above = parse("stand_up_speed = 4\ndeath_speed = 3\nrespawn_speed = safe\n");
         assert_eq!(below.0, above.0);
         assert!(below.1.is_empty() && above.1.is_empty(), "{below:?}");
         let config = below.0;
         assert_eq!(config.speed, Speed::Safe);
-        assert!(config.respawn.death_timed_cover);
+        assert_eq!(config.respawn.stand_up_speed, 4.0);
         assert_eq!(config.respawn.death_speed, 3.0);
         assert_eq!(config.respawn.you_died_seconds, None, "still safe's");
-        assert_eq!(config.overridden, ["death_timed_cover", "death_speed"]);
+        assert_eq!(config.overridden, ["stand_up_speed", "death_speed"]);
         // Settings no preset decides are never listed as overridden.
         let (config, _) = parse("respawn_effect = black\nrespawn_at_gate = true\n");
         assert!(config.overridden.is_empty());
@@ -1041,7 +984,7 @@ mod tests {
         );
         let (config, _) = parse("faster_loading_screens = true\nparallel_loading_setup = off\n");
         assert!(config.loading.fast_loading && !config.loading.parallel_loading_setup);
-        let (config, _) = parse("faster_loading_screens = false\nquick_respawn = true\n");
+        let (config, _) = parse("faster_loading_screens = false\nquick_respawn = enabled\n");
         assert_eq!(
             config.quick_respawn,
             Mode::Enabled,
@@ -1104,18 +1047,11 @@ mod tests {
     #[test]
     fn every_advanced_setting_is_documented_and_read() {
         let doc = include_str!("../../../ADVANCED-SETTINGS.md");
-        for key in PRESET_KEYS
-            .iter()
-            .filter(|key| !key.starts_with("grace_"))
-            .chain(&[
-                "fog_in_seconds",
-                "fog_out_seconds",
-                "black_fade_duration",
-                "fade_in_timeout_ms",
-                "choice_without_blackout",
-                "disable_after_crash",
-            ])
-        {
+        for key in PRESET_KEYS.iter().chain(&[
+            "fade_in_timeout_ms",
+            "choice_without_blackout",
+            "disable_after_crash",
+        ]) {
             assert!(doc.contains(&format!("| `{key}` |")), "{key} documented");
             let (_, notes) = parse(&format!("{key} = ?\n"));
             assert!(
@@ -1127,41 +1063,21 @@ mod tests {
 
     #[test]
     fn settings_that_do_nothing_with_the_preset_are_noted() {
-        for (text, key) in [
-            ("respawn_speed = safe\ndeath_speed = 3\n", "death_speed"),
-            (
-                "respawn_speed = instant\nstand_up_speed = 3\n",
-                "stand_up_speed",
-            ),
-            (
-                "respawn_speed = fast\nfog_in_seconds = 0.3\n",
-                "fog_in_seconds",
-            ),
-            (
-                "cut_boss_voice_lines = true\nskip_boss_voice_lines = false\n",
-                "skip_boss_voice_lines",
-            ),
-            (
-                "respawn_speed = instant\nskip_boss_voice_lines = false\n",
-                "skip_boss_voice_lines",
-            ),
-        ] {
-            let (_, notes) = parse(text);
-            assert_eq!(notes.len(), 1, "{text}: {notes:?}");
+        // Whatever the value, the preset's own and the usual one included.
+        for value in ["0.3", "0.15", "0.55"] {
+            let (_, notes) = parse(&format!("respawn_speed = fast\nfog_in_seconds = {value}\n"));
+            assert_eq!(notes.len(), 1, "{value}: {notes:?}");
             assert!(
-                notes[0].starts_with(&format!("line 2: {key} has no effect"))
-                    || notes[0].starts_with(&format!("line 1: {key} has no effect")),
-                "{text}: {notes:?}"
+                notes[0].starts_with("line 2: fog_in_seconds has no effect"),
+                "{notes:?}"
             );
         }
-        // Set to the preset's own value, or useful with it: no note.
+        // Useful with the preset: no note.
         for text in [
-            "respawn_speed = safe\ndeath_speed = 1\n",
-            "respawn_speed = fast\nskip_boss_voice_lines = false\n",
-            "respawn_speed = fast\ncut_boss_voice_lines = true\n",
-            "respawn_speed = safe\nskip_boss_voice_lines = true\ncut_boss_voice_lines = true\n",
-            "respawn_speed = safe\ncut_boss_voice_lines = true\n",
-            "respawn_speed = instant\nskip_boss_voice_lines = false\ncut_boss_voice_lines = false\n",
+            "respawn_speed = safe\ndeath_speed = 3\n",
+            "respawn_speed = fast\nboss_voice_lines = wait\n",
+            "respawn_speed = safe\nboss_voice_lines = cut\n",
+            "respawn_speed = instant\nboss_voice_lines = play_on\n",
         ] {
             let (_, notes) = parse(text);
             assert!(notes.is_empty(), "{text}: {notes:?}");
@@ -1189,56 +1105,32 @@ mod tests {
     }
 
     #[test]
-    fn skip_boss_voice_lines_is_set_by_the_presets_and_works_with_every_effect() {
-        // The default preset (fast) skips the line; the library's own default waits.
+    fn boss_voice_lines_wins_over_every_preset_and_changes_nothing_else() {
+        // The default preset (fast) does not wait for the line; the library's own default waits.
         assert!(Config::default().respawn.skip_boss_voice_lines);
-        assert!(!Speed::Safe.options().skip_boss_voice_lines);
-        assert!(!Options::default().skip_boss_voice_lines);
-        for effect in Effect::ALL {
-            let (config, notes) = parse(&format!(
-                "respawn_effect = {}\nskip_boss_voice_lines = true\n\
-                 death_timed_cover = false\nfast_uncover = true\n",
-                effect.name()
-            ));
-            assert!(config.respawn.resolved().skip_voice_lines, "{effect:?}");
-            assert!(
-                notes.iter().all(|n| !n.contains("skip_boss_voice_lines")),
-                "never reported as unused: {notes:?}"
-            );
-        }
-        let (config, notes) = parse("respawn_speed = safe\nskip_boss_voice_lines = maybe\n");
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(!config.respawn.skip_boss_voice_lines, "safe's value kept");
-    }
-
-    #[test]
-    fn cut_boss_voice_lines_is_off_by_default_and_works_with_every_effect() {
         assert!(!Config::default().respawn.cut_boss_voice_lines);
-        for effect in Effect::ALL {
-            let (config, notes) = parse(&format!(
-                "respawn_effect = {}\ncut_boss_voice_lines = true\n",
-                effect.name()
-            ));
-            assert!(config.respawn.resolved().cut_voice_lines, "{effect:?}");
-            assert!(notes.is_empty(), "{notes:?}");
-        }
-    }
-
-    #[test]
-    fn boss_line_options_win_over_every_preset_and_change_nothing_else() {
+        assert!(!Options::default().skip_boss_voice_lines);
         for speed in Speed::ALL {
             for effect in Effect::ALL {
-                for (skip, cut) in [(false, false), (true, false), (false, true), (true, true)] {
-                    let (config, _) = parse(&format!(
-                        "respawn_speed = {}\nrespawn_effect = {}\n\
-                         skip_boss_voice_lines = {skip}\ncut_boss_voice_lines = {cut}\n",
+                for (value, skip, cut) in [
+                    ("wait", false, false),
+                    ("play_on", true, false),
+                    ("cut", true, true),
+                ] {
+                    let (config, notes) = parse(&format!(
+                        "respawn_speed = {}\nrespawn_effect = {}\nboss_voice_lines = {value}\n",
                         speed.name(),
                         effect.name()
                     ));
-                    let at = format!("{speed:?} {effect:?} skip={skip} cut={cut}");
+                    let at = format!("{speed:?} {effect:?} {value}");
+                    assert!(notes.is_empty(), "{at}: {notes:?}");
                     let used = config.respawn.resolved();
-                    assert_eq!(used.skip_voice_lines, skip || cut, "{at}");
+                    assert_eq!(used.skip_voice_lines, skip, "{at}");
                     assert_eq!(used.cut_voice_lines, cut, "{at}");
+                    assert!(
+                        describe(&config).contains(&format!(" boss_voice_lines={value} ")),
+                        "{at}"
+                    );
                     // Every other option keeps the preset's value.
                     let preset = Options {
                         effect,
@@ -1277,6 +1169,64 @@ mod tests {
         let (config, notes) = parse("respawn_speed = safe\nfast_cover = true\n");
         assert!(notes.is_empty(), "{notes:?}");
         assert!(!config.respawn.resolved().skip_voice_lines);
+    }
+
+    #[test]
+    fn boss_voice_lines_takes_its_three_values_under_every_preset() {
+        for (value, skip, cut) in [
+            ("wait", false, false),
+            ("play_on", true, false),
+            ("Cut", true, true),
+        ] {
+            for speed in Speed::ALL {
+                let (config, notes) = parse(&format!(
+                    "respawn_speed = {}\nboss_voice_lines = {value}\n",
+                    speed.name()
+                ));
+                assert!(notes.is_empty(), "{value}: {notes:?}");
+                let used = config.respawn.resolved();
+                assert_eq!((used.skip_voice_lines, used.cut_voice_lines), (skip, cut));
+                assert_eq!(config.overridden, ["boss_voice_lines"]);
+            }
+        }
+        let (config, notes) = parse("respawn_speed = safe\nboss_voice_lines = mute\n");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(!config.respawn.resolved().skip_voice_lines, "safe's value");
+    }
+
+    #[test]
+    fn written_cover_times_are_used_under_every_preset() {
+        for speed in Speed::ALL {
+            let (config, notes) = parse(&format!(
+                "respawn_speed = {}\nrespawn_effect = gold_fog\nfog_in_seconds = 0.6\n\
+                 fog_out_seconds = 1.2\n",
+                speed.name()
+            ));
+            assert!(notes.is_empty(), "{speed:?}: {notes:?}");
+            let used = config.respawn.resolved();
+            assert_eq!((used.cover_in_seconds, used.cover_out_seconds), (0.6, 1.2));
+            // The black fade has one time.
+            let (config, _) = parse(&format!("respawn_speed = {}\n", speed.name()));
+            let used = config.respawn.resolved();
+            assert_eq!(
+                (used.cover_in_seconds, used.cover_out_seconds),
+                (DEFAULT_BLACK_FADE_SECONDS, DEFAULT_BLACK_FADE_SECONDS)
+            );
+        }
+    }
+
+    #[test]
+    fn a_written_setting_wins_over_the_fast_options() {
+        let (config, notes) = parse(
+            "respawn_speed = instant\nstand_up_speed = 3\nyou_died_seconds = 2\n\
+             boss_voice_lines = wait\n",
+        );
+        assert!(notes.is_empty(), "{notes:?}");
+        let used = config.respawn.resolved();
+        assert!(used.fast_cover && used.fast_uncover, "instant's own");
+        assert_eq!(used.stand_up_speed, 3.0);
+        assert_eq!(used.cover_after_letters_ms, 2_000);
+        assert!(!used.skip_voice_lines && !used.cut_voice_lines);
     }
 
     #[test]

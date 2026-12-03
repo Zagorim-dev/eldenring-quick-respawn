@@ -73,8 +73,9 @@ covers the log and the safety checks.
 
 ## Known issues
 
-- A boss's line when you die can sometimes be wonky when it is skipped or plays under the
-  transition cover (`fast` and `instant`). `respawn_speed = safe` waits for it to finish first.
+- A boss's line when you die can sometimes be wonky when it is cut or plays under the
+  transition cover (`fast` and `instant`). `respawn_speed = safe`, or `boss_voice_lines = wait`,
+  waits for it to finish first.
 
 ## Troubleshooting
 

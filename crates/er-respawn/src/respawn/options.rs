@@ -13,7 +13,7 @@ pub(super) const DEFAULT_STAND_UP_SPEED: f32 = 1.0;
 /// The "YOU DIED" letters and sound are an event inside the death animation: they come earlier
 /// too.
 pub(super) const DEFAULT_DEATH_SPEED: f32 = 2.0;
-/// 0 starts the respawn 3.8 s sooner than the game does.
+/// The cover starts as the "YOU DIED" letters appear.
 pub(super) const DEFAULT_YOU_DIED_SECONDS: f32 = 0.0;
 /// Default fog times: coming in, and clearing after the revive.
 pub(super) const DEFAULT_FOG_IN_SECONDS: f32 = 0.55;
@@ -24,6 +24,8 @@ pub const CAMERA_MAX_WAIT_MS: u64 = 3_000;
 /// The Grace lights' own times (not configurable): coming in, and the clearing they are built on.
 const GRACE_IN_SECONDS: f32 = 0.55;
 const GRACE_OUT_SECONDS: f32 = 0.9;
+/// The Grace lights coming in with fast cover.
+const GRACE_FAST_IN_SECONDS: f32 = 0.15;
 /// The cover or the black fade must come in, plus the snap grace and a few slow frames, inside
 /// the fade-step watchdog (checked in `state.rs`).
 pub(super) const MAX_FOG_IN_SECONDS: f32 = 0.8;
@@ -35,8 +37,6 @@ const DEATH_SPEEDS: (f32, f32) = (1.0, 8.0);
 const MAX_YOU_DIED_SECONDS: f32 = 10.0;
 /// Minimum covered hold: long enough for the light to dim to black and the darkness to read.
 pub(super) const MIN_COVER_HOLD: Duration = Duration::from_millis(400);
-/// Fast-uncover option: the stand-up at 20x (about 0.14 s).
-const FAST_STAND_UP_SPEED: f32 = 20.0;
 
 /// What hides a quick respawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,18 +109,18 @@ pub struct Options {
     pub fog_in_seconds: f32,
     /// Fog effects: clearing after the revive, seconds (0..=2).
     pub fog_out_seconds: f32,
-    /// The fade-in capped and our own waits before the uncover cut to their minimum.
+    /// Our own waits while covered cut to their minimum; the Grace lights come in faster.
     pub fast_cover: bool,
-    /// The uncover at its fastest and the stand-up at 20x.
+    /// The uncover does not wait for the scenery and the Grace lights clear at full speed.
     pub fast_uncover: bool,
-    /// Covers: start from the death ("YOU DIED" first) instead of at the respawn.
-    pub death_timed_cover: bool,
-    /// Death animation speed of the death-timed cover (1..=8).
+    /// Death animation speed (1..=8; 1 = the game's own). The "YOU DIED" letters are an event of
+    /// the animation and come sooner with it.
     pub death_speed: f32,
-    /// Playback speed of the hidden stand-up (1..=20; 1 = the game's own).
+    /// Playback speed of the stand-up (1..=20; 1 = the game's own).
     pub stand_up_speed: f32,
-    /// Seconds "YOU DIED" stays before the respawn starts (0..=10; the game's default is 3.8);
-    /// `None` leaves the game's setting alone. Deaths left to the loading respawn use it too.
+    /// Seconds from the first frame of the "YOU DIED" letters to the cover (0..=10): the cover
+    /// then starts during the death. `None` leaves the death to the game: the cover starts when
+    /// the game would start its loading screen (about 5 s after the letters).
     pub you_died_seconds: Option<f32>,
     /// Upper bound on the post-revive stand-up and camera wait, ms (0..=4500).
     pub camera_max_wait_ms: u64,
@@ -150,7 +150,6 @@ impl Default for Options {
             fog_out_seconds: DEFAULT_FOG_OUT_SECONDS,
             fast_cover: false,
             fast_uncover: false,
-            death_timed_cover: true,
             death_speed: DEFAULT_DEATH_SPEED,
             stand_up_speed: DEFAULT_STAND_UP_SPEED,
             you_died_seconds: Some(DEFAULT_YOU_DIED_SECONDS),
@@ -179,17 +178,21 @@ pub struct Resolved {
     pub fast_cover: bool,
     /// See [`Options::fast_uncover`].
     pub fast_uncover: bool,
-    /// The death-timed cover runs. With fast cover it keeps the death animation but waits for
-    /// nothing else.
+    /// The cover starts during the death ([`Options::you_died_seconds`] is set).
     pub death_timed: bool,
-    /// Death animation speed (only used by the death-timed cover).
+    /// Death animation speed.
     pub death_speed: f32,
-    /// The hidden stand-up's speed (20x with fast uncover).
+    /// The stand-up's speed.
     pub stand_up_speed: f32,
     /// The black fade's time each way.
     pub black_fade_seconds: f32,
     /// "YOU DIED" time, seconds.
     pub you_died_seconds: Option<f32>,
+    /// Death-timed cover: its start after the letters' first frame, ms.
+    pub cover_after_letters_ms: u64,
+    /// The game's own "YOU DIED" time while armed: 0 when the cover times the letters itself,
+    /// `None` (left alone) otherwise.
+    pub game_you_died_seconds: Option<f32>,
     /// Post-revive wait bound, ms.
     pub camera_max_wait_ms: u64,
     /// Choice without blackout.
@@ -243,32 +246,34 @@ impl Options {
 
     /// Which options apply to the configured effect, after [`Options::sanitized`]. Every effect
     /// runs the same cover lifecycle; only the cover times differ: the fog times for grey and gold
-    /// fog, the black fade time for black, the Grace lights' own otherwise. Fast uncover plays the
-    /// stand-up at 20x. Boss voice lines follow their two options alone, never the fast options.
+    /// fog, the black fade time for black (both exactly as set, whatever the fast options), the
+    /// Grace lights' own otherwise. The stand-up speed and the boss voice lines follow their own
+    /// options alone, never the fast options.
     pub fn resolved(self) -> Resolved {
         let o = self.sanitized();
         let look = o.effect.look();
+        let (fast_cover, fast_uncover) = (o.fast_cover, o.fast_uncover);
         let (cover_in_seconds, cover_out_seconds) = match look {
             Look::Black => (o.black_fade_seconds, o.black_fade_seconds),
             look if look.is_fog() => (o.fog_in_seconds, o.fog_out_seconds),
+            _ if fast_cover => (GRACE_FAST_IN_SECONDS, GRACE_OUT_SECONDS),
             _ => (GRACE_IN_SECONDS, GRACE_OUT_SECONDS),
         };
-        let (fast_cover, fast_uncover) = (o.fast_cover, o.fast_uncover);
         Resolved {
             effect: o.effect,
             cover_in_seconds,
             cover_out_seconds,
             fast_cover,
             fast_uncover,
-            death_timed: o.death_timed_cover,
+            death_timed: o.you_died_seconds.is_some(),
             death_speed: o.death_speed,
-            stand_up_speed: if fast_uncover {
-                FAST_STAND_UP_SPEED
-            } else {
-                o.stand_up_speed
-            },
+            stand_up_speed: o.stand_up_speed,
             black_fade_seconds: o.black_fade_seconds,
             you_died_seconds: o.you_died_seconds,
+            cover_after_letters_ms: o
+                .you_died_seconds
+                .map_or(0, |seconds| (seconds * 1000.0) as u64),
+            game_you_died_seconds: o.you_died_seconds.map(|_| 0.0),
             camera_max_wait_ms: o.camera_max_wait_ms,
             skip_choice_blackout: o.skip_choice_blackout,
             skip_voice_lines: o.skip_boss_voice_lines || o.cut_boss_voice_lines,
@@ -307,6 +312,9 @@ pub(super) static COVER_IN_BITS: AtomicU32 = AtomicU32::new(GRACE_IN_SECONDS.to_
 pub(super) static COVER_OUT_BITS: AtomicU32 = AtomicU32::new(GRACE_OUT_SECONDS.to_bits());
 /// The death-timed cover runs.
 pub(super) static EARLY_ENABLED: AtomicBool = AtomicBool::new(true);
+/// The death-timed cover's start after the letters' first frame, ms.
+pub(super) static COVER_AFTER_LETTERS: AtomicU64 =
+    AtomicU64::new((DEFAULT_YOU_DIED_SECONDS * 1000.0) as u64);
 
 /// Applies runtime options at once. Call it before arming ([`enable_on_thread`]); once armed, use
 /// [`reconfigure`](crate::reconfigure), which applies them between deaths.
@@ -324,9 +332,10 @@ pub fn configure(options: Options) {
     BOSS_ONLY.store(o.boss_only, Relaxed);
     STAND_UP_SPEED_BITS.store(o.stand_up_speed.to_bits(), Relaxed);
     YOU_DIED_BITS.store(
-        o.you_died_seconds.map_or(YOU_DIED_UNSET, f32::to_bits),
+        o.game_you_died_seconds.map_or(YOU_DIED_UNSET, f32::to_bits),
         Relaxed,
     );
+    COVER_AFTER_LETTERS.store(o.cover_after_letters_ms, Relaxed);
     LOOK.store(o.effect.look().code(), Relaxed);
     cover::set_fast_cover(o.fast_cover);
     cover::set_fast_uncover(o.fast_uncover);
@@ -461,7 +470,6 @@ mod tests {
             fog_out_seconds: 1.5,
             fast_cover: true,
             fast_uncover: true,
-            death_timed_cover: true,
             death_speed: 3.0,
             stand_up_speed: 5.0,
             you_died_seconds: Some(1.0),
@@ -525,11 +533,55 @@ mod tests {
             match effect {
                 Effect::GreyFog | Effect::GoldFog => assert_eq!(times, (0.2, 1.5), "{effect:?}"),
                 Effect::Grace | Effect::GraceVeil => {
-                    assert_eq!(times, (GRACE_IN_SECONDS, GRACE_OUT_SECONDS), "{effect:?}");
+                    assert_eq!(
+                        times,
+                        (GRACE_FAST_IN_SECONDS, GRACE_OUT_SECONDS),
+                        "{effect:?}"
+                    );
                 }
                 Effect::Black => assert_eq!(times, (0.3, 0.3), "the black fade time"),
             }
+            // The times set for the fogs and the black fade are used as they are, with or
+            // without the fast options; only the Grace lights come in faster.
+            let plain = Options {
+                fast_cover: false,
+                fast_uncover: false,
+                ..everything_set(effect)
+            }
+            .resolved();
+            match effect {
+                Effect::Grace | Effect::GraceVeil => assert_eq!(
+                    (plain.cover_in_seconds, plain.cover_out_seconds),
+                    (GRACE_IN_SECONDS, GRACE_OUT_SECONDS)
+                ),
+                _ => assert_eq!((plain.cover_in_seconds, plain.cover_out_seconds), times),
+            }
         }
+    }
+
+    #[test]
+    fn you_died_seconds_times_the_letters_or_the_games_own_wait() {
+        let with = |you_died_seconds| {
+            let r = Options {
+                you_died_seconds,
+                ..Options::default()
+            }
+            .resolved();
+            (
+                r.death_timed,
+                r.cover_after_letters_ms,
+                r.game_you_died_seconds,
+            )
+        };
+        // A time: the letters show that long, and the game's own wait is removed.
+        assert_eq!(with(Some(0.0)), (true, 0, Some(0.0)));
+        assert_eq!(with(Some(2.5)), (true, 2_500, Some(0.0)));
+        // None: the death is the game's own, its time untouched.
+        assert_eq!(with(None), (false, 0, None));
+        assert_eq!(
+            COVER_AFTER_LETTERS.load(Relaxed),
+            Options::default().resolved().cover_after_letters_ms
+        );
     }
 
     #[test]
@@ -537,7 +589,7 @@ mod tests {
         for effect in Effect::ALL {
             let r = everything_set(effect).resolved();
             assert_eq!((r.fast_cover, r.fast_uncover), (true, true), "{effect:?}");
-            assert_eq!(r.stand_up_speed, FAST_STAND_UP_SPEED, "{effect:?}");
+            assert_eq!(r.stand_up_speed, 5.0, "the speed set: {effect:?}");
             let plain = Options {
                 fast_cover: false,
                 fast_uncover: false,
@@ -546,13 +598,13 @@ mod tests {
             .resolved();
             assert_eq!((plain.fast_cover, plain.fast_uncover), (false, false));
             assert_eq!(plain.stand_up_speed, 5.0, "{effect:?}");
-            // The fast options change nothing else (the cover times are the effect's, the voice
-            // lines follow their own options).
+            // The fast options change nothing else but the Grace lights' time coming in (the
+            // voice lines follow their own options).
             assert_eq!(
                 Resolved {
                     fast_cover: true,
                     fast_uncover: true,
-                    stand_up_speed: FAST_STAND_UP_SPEED,
+                    cover_in_seconds: r.cover_in_seconds,
                     ..plain
                 },
                 r,
@@ -562,27 +614,25 @@ mod tests {
     }
 
     #[test]
-    fn death_timed_cover_works_with_every_effect_and_the_fast_options() {
-        let timed = |effect, fast_cover, fast_uncover, on| {
+    fn the_cover_is_timed_from_the_death_with_every_effect_and_the_fast_options() {
+        let timed = |effect, fast_cover, fast_uncover, you_died_seconds| {
             Options {
                 effect,
                 fast_cover,
                 fast_uncover,
-                death_timed_cover: on,
+                you_died_seconds,
                 ..Options::default()
             }
             .resolved()
             .death_timed
         };
         for effect in Effect::ALL {
-            assert!(timed(effect, false, false, true), "{effect:?}");
-            assert!(timed(effect, true, false, true), "fast cover: {effect:?}");
-            assert!(timed(effect, false, true, true), "fast uncover: {effect:?}");
-            assert!(timed(effect, true, true, true), "both: {effect:?}");
-            assert!(
-                !timed(effect, true, true, false),
-                "switched off: {effect:?}"
-            );
+            for (fast_cover, fast_uncover) in
+                [(false, false), (true, false), (false, true), (true, true)]
+            {
+                assert!(timed(effect, fast_cover, fast_uncover, Some(1.0)));
+                assert!(!timed(effect, fast_cover, fast_uncover, None));
+            }
         }
     }
 
@@ -619,7 +669,7 @@ mod tests {
                         {
                             let options = Options {
                                 effect,
-                                death_timed_cover: timed,
+                                you_died_seconds: timed.then_some(1.0),
                                 fast_cover,
                                 fast_uncover,
                                 skip_boss_voice_lines: skip,

@@ -1,12 +1,13 @@
-//! The death-timed cover: the death animation plays at the death speed, and the cover starts a
-//! moment after the game's own "YOU DIED" letters and sound, before the death step. Main thread,
-//! every frame while armed.
+//! The death-timed cover: the death animation plays at the death speed, and the cover starts the
+//! "YOU DIED" time after the game's own letters appear, before the death step. Main thread, every
+//! frame while armed.
 
 use super::*;
 
 /// Idle; tracking a death (HP 0, death animation playing at the death speed); covering (waiting
-/// for the death step); skipped (this death will fall back or open a Stake / grace choice: no
-/// cover, held until the player is alive again).
+/// for the death step); skipped (no death-timed cover for this death, until the player is alive
+/// again: only the death speed is set, no cover can be drawn, or the death is left to the game or
+/// to a Stake / grace choice).
 const EARLY_IDLE: u32 = 0;
 const EARLY_TRACKING: u32 = 1;
 const EARLY_COVERING: u32 = 2;
@@ -18,45 +19,47 @@ static EARLY_END_MS: AtomicU64 = AtomicU64::new(0);
 static EARLY_LETTERS_MS: AtomicU64 = AtomicU64::new(0);
 /// Death animations are TimeAct 17xxx (the dead idle that follows is 18xxx).
 const DEATH_ANIM_GROUP: i32 = 17;
-/// "YOU DIED" timing from the letters' event (the body fade inside the death animation): the
-/// letters are full at ~1.3 s; the cover then leaves them on screen for 1 s.
-const LETTERS_FULL_MS: u64 = 1_300;
-const LETTERS_READ_MS: u64 = 1_000;
-/// The game's dead pose: its death-restart countdown runs 1.5 s from the letters' event before the
-/// death step. It plays before the cover, not under it.
+/// The game's dead pose: its death-restart countdown runs 1.5 s from the letters' event (the body
+/// fade inside the death animation) before the death step.
 const DEAD_POSE_MS: u64 = 1_500;
-/// The cover starts this long after the letters' event: the readable letters and the dead pose
-/// run at the same time, so the longer of the two (a boss's line is waited for as well, see
-/// [`track_early_cover`]).
-pub(super) const COVER_AFTER_LETTERS_MS: u64 =
-    max_u64(LETTERS_FULL_MS + LETTERS_READ_MS, DEAD_POSE_MS);
 
-const fn max_u64(a: u64, b: u64) -> u64 {
-    if a > b { a } else { b }
-}
-
-/// The wait between the letters' event and the cover: [`COVER_AFTER_LETTERS_MS`], or none with the
-/// fast-cover option.
-pub(super) fn cover_after_letters_ms(fast_cover: bool) -> u64 {
-    if fast_cover {
-        0
-    } else {
-        COVER_AFTER_LETTERS_MS
-    }
+/// Whether a cover that starts `after` ms after the letters' event comes up inside the game's dead
+/// pose, whose rest is then ended once the screen is opaque.
+pub(super) fn cover_cuts_dead_pose(after: u64) -> bool {
+    after < DEAD_POSE_MS
 }
 
 /// Whether the game's death step is held for the death-timed cover: while a tracked death has not
 /// started its cover yet, bounded by the orphan limit so a death that never covers lets it go.
-pub(super) fn early_cover_holds_step(tracking: bool, now: u64, end: u64) -> bool {
-    tracking && !early_cover_orphaned(now, end)
+pub(super) fn early_cover_holds_step(tracking: bool, now: u64, end: u64, after: u64) -> bool {
+    tracking && !early_cover_orphaned(now, end, after)
 }
 
-/// [`early_cover_holds_step`] for the current death.
+/// When the player was first seen dead with a "YOU DIED" time set (`now_ms`, 0 = alive).
+static EARLY_DEAD_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the death step is held for a death that is not tracked (`idle`: no death animation was
+/// found for it): the letters still get the "YOU DIED" time (`after` ms), counted from the death
+/// (`since`, 0 = none) since their own moment is unknown.
+pub(super) fn untracked_death_holds_step(idle: bool, since: u64, now: u64, after: u64) -> bool {
+    idle && since != 0 && now < since.saturating_add(after)
+}
+
+/// [`early_cover_holds_step`] or [`untracked_death_holds_step`] for the current death.
 pub(super) fn hold_step_for_early_cover() -> bool {
+    let state = EARLY_COVER.load(Relaxed);
+    let now = now_ms();
+    let after = COVER_AFTER_LETTERS.load(Relaxed);
     early_cover_holds_step(
-        EARLY_COVER.load(Relaxed) == EARLY_TRACKING,
-        now_ms(),
+        state == EARLY_TRACKING,
+        now,
         EARLY_END_MS.load(Relaxed),
+        after,
+    ) || untracked_death_holds_step(
+        state == EARLY_IDLE && EARLY_ENABLED.load(Relaxed),
+        EARLY_DEAD_SINCE.load(Relaxed),
+        now,
+        after,
     )
 }
 
@@ -98,8 +101,9 @@ pub(super) fn forget_death_animation_hold() {
     DEATH_ANIMATION_HELD_SINCE.store(0, Relaxed);
 }
 
-/// Without a death step this long after the animation ends, the cover lets go (the death did not
-/// lead to a respawn this mod handles); a step held for a talk line may come that much later.
+/// Without a death step this long after the animation's end plus the "YOU DIED" time, the cover
+/// lets go (the death did not lead to a respawn this mod handles); a step held for a talk line may
+/// come that much later.
 const EARLY_ORPHAN_MS: u64 = 6_000 + TALK_WAIT_MAX_MS;
 
 /// When a death animation at `time` of `length` seconds ends when played at `speed` (ms from now).
@@ -119,9 +123,10 @@ pub(super) fn early_cover_due(now: u64, letters: u64, end: u64, after: u64) -> b
     now >= from.saturating_add(after)
 }
 
-/// Whether a covering death-timed cover was orphaned: no death step long after the animation.
-pub(super) fn early_cover_orphaned(now: u64, end: u64) -> bool {
-    now >= end.saturating_add(EARLY_ORPHAN_MS)
+/// Whether a death-timed cover was orphaned: no death step long after it was due (`after` ms after
+/// the letters, which come before the animation's `end`).
+pub(super) fn early_cover_orphaned(now: u64, end: u64, after: u64) -> bool {
+    now >= end.saturating_add(after).saturating_add(EARLY_ORPHAN_MS)
 }
 
 /// The game's wait before the death step was ended for the current death-timed cover.
@@ -203,12 +208,19 @@ fn is_death_animation(id: i32) -> bool {
     id / 1000 == DEATH_ANIM_GROUP
 }
 
-/// Tracks a death of the armed player, plays its death animation at the death speed and starts
-/// the cover after the game's own "YOU DIED" letters and sound.
+/// Whether deaths are tracked: for the death-timed cover, or only to play the death animation at
+/// a death speed above the game's.
+pub(super) fn tracks_deaths(timed: bool, speed: f32) -> bool {
+    timed || speed > 1.0
+}
+
+/// Tracks a death of the armed player, plays its death animation at the death speed and, with a
+/// "YOU DIED" time set, starts the cover that long after the game's letters.
 pub(super) fn track_early_cover(base: usize, status: Status) {
-    // EARLY_ENABLED follows `death_timed_cover` (`Options::resolved`).
-    let wanted =
-        AUTO_ENABLED.load(Relaxed) && status == Status::Armed && EARLY_ENABLED.load(Relaxed);
+    let timed = EARLY_ENABLED.load(Relaxed);
+    let wanted = AUTO_ENABLED.load(Relaxed)
+        && status == Status::Armed
+        && tracks_deaths(timed, death_speed());
     let look = if wanted { look() } else { None };
     let override_active = DEATH_OVERRIDE.active();
     let player = if look.is_some() || override_active {
@@ -226,6 +238,7 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
     }
     let state = EARLY_COVER.load(Relaxed);
     let Some(look) = look else {
+        EARLY_DEAD_SINCE.store(0, Relaxed);
         if state != EARLY_IDLE && status != Status::Fading {
             end_early_cover();
         }
@@ -237,12 +250,16 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
     let dead = data_module(player).is_some_and(|data| mem::read::<i32>(data + DATA_HP) == Some(0));
     if !dead {
         // Alive (or revived by other means): nothing to cover.
+        EARLY_DEAD_SINCE.store(0, Relaxed);
         if state != EARLY_IDLE {
             end_early_cover();
         }
         return;
     }
     let now = now_ms();
+    if timed && EARLY_DEAD_SINCE.load(Relaxed) == 0 {
+        EARLY_DEAD_SINCE.store(now.max(1), Relaxed);
+    }
     match state {
         EARLY_IDLE => {
             let Some((_, time, length)) =
@@ -259,10 +276,15 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
             let Some(end) = death_end_ms(time, length, speed) else {
                 return;
             };
-            if !cover::ready() || cover::showing() {
+            if cover::showing() {
                 return;
             }
             DEATH_OVERRIDE.apply(base, player, speed);
+            if !timed {
+                // The death speed alone: the rest of the death is the game's.
+                EARLY_COVER.store(EARLY_SKIPPED, Relaxed);
+                return;
+            }
             EARLY_END_MS.store(now.saturating_add(end), Relaxed);
             EARLY_LETTERS_MS.store(0, Relaxed);
             EARLY_COVER.store(EARLY_TRACKING, Relaxed);
@@ -275,12 +297,7 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
             }
             let letters = EARLY_LETTERS_MS.load(Relaxed);
             let end = EARLY_END_MS.load(Relaxed);
-            if !early_cover_due(
-                now,
-                letters,
-                end,
-                cover_after_letters_ms(cover::fast_cover()),
-            ) {
+            if !early_cover_due(now, letters, end, COVER_AFTER_LETTERS.load(Relaxed)) {
                 return;
             }
             // A boss's line at the death plays to its end before the cover (unless skipped),
@@ -288,8 +305,10 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
             if !SKIP_VOICE_LINES.load(Relaxed) && wait_for_talk(base) {
                 return;
             }
+            // No cover can be drawn: the letters had their time, the death step goes on (it falls
+            // back to the plain black fade).
             if !cover::ready() || cover::showing() {
-                EARLY_COVER.store(EARLY_IDLE, Relaxed);
+                EARLY_COVER.store(EARLY_SKIPPED, Relaxed);
                 return;
             }
             // The death step will leave this death to the game (its respawn point is elsewhere):
@@ -322,9 +341,9 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
             {
                 close_banner(base);
             }
-            // Fast cover: once the screen is opaque the dead idle is hidden, so the game's wait
-            // before the death step ends now.
-            if cover::fast_cover()
+            // Once the screen is opaque the dead idle is hidden, so what is left of the game's
+            // wait before the death step ends now.
+            if cover_cuts_dead_pose(COVER_AFTER_LETTERS.load(Relaxed))
                 && cover::covered()
                 && !DEATH_WAIT_CUT.load(Relaxed)
                 && cut_death_wait(base)
@@ -332,7 +351,11 @@ pub(super) fn track_early_cover(base: usize, status: Status) {
                 DEATH_WAIT_CUT.store(true, Relaxed);
                 DEATH_WAITS_CUT.fetch_add(1, Relaxed);
             }
-            if early_cover_orphaned(now, EARLY_END_MS.load(Relaxed)) {
+            if early_cover_orphaned(
+                now,
+                EARLY_END_MS.load(Relaxed),
+                COVER_AFTER_LETTERS.load(Relaxed),
+            ) {
                 end_early_cover();
             }
         }

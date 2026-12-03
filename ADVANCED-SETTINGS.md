@@ -3,8 +3,8 @@
 `quick_respawn.ini` lists only the main settings. Everything below is optional. To use one, add
 its line anywhere in `quick_respawn.ini` and save. A line you add replaces the value that
 `respawn_speed` or `faster_loading_screens` would give it; the log lists these as `overridden`.
-An invalid value keeps the normal one and is reported in the log, as is a setting that does
-nothing with your other settings.
+An invalid value keeps the normal one and is reported in the log, as are a line that is not a
+setting and a setting that does nothing with your other settings.
 
 ## Changing settings while the game runs
 
@@ -25,46 +25,63 @@ The file may be saved as UTF-8 or UTF-16. A file that cannot be read is never ov
 
 | Setting | `safe` | `fast` (default) | `instant` |
 |---|---|---|---|
-| `death_timed_cover` | `false` | `true` | `true` |
 | `death_speed` | `1` | `2` | `8` |
 | `you_died_seconds` | `game` | `0` | `0` |
 | `fast_cover` | `false` | `true` | `true` |
 | `fast_uncover` | `false` | `false` | `true` |
 | `stand_up_speed` | `1` | `2` | `20` |
-| `skip_boss_voice_lines` | `false` | `true` | `true` |
-| `cut_boss_voice_lines` | `false` | `false` | `true` |
+| `boss_voice_lines` | `wait` | `play_on` | `cut` |
+| `fog_in_seconds` | `0.55` | `0.15` | `0.15` |
+| `fog_out_seconds` | `0.9` | `0.9` | `0.15` |
 
-Anything that makes the respawn come sooner (a `death_speed` above 1, `death_timed_cover` with
-`fast_cover`, a `you_died_seconds` below the game's 3.8) also shortens the time in which a boss
-that dies after you (poison, scarlet rot, bleed, or dying at the same moment) still counts as
-defeated. Only `safe` keeps the game's own timing for it.
+Anything that makes the respawn come sooner (a `death_speed` above 1, a `you_died_seconds` other
+than `game`) also shortens the time in which a boss that dies after you (poison,
+scarlet rot, bleed, or dying at the same moment) still counts as defeated. Only `safe` keeps the
+game's own timing for it.
 
 ## Death and respawn timing
 
 | Setting | Values | What it does |
 |---|---|---|
-| `death_timed_cover` | `true` / `false` | `true`: the cover starts during your death, once "YOU DIED" has been fully shown for 1 second and the game's 1.5-second dead pose has played (right away with `fast_cover`). The death animation plays at `death_speed`. `false`: your death plays exactly as in the game and the cover starts when the game would start its loading screen. |
-| `death_speed` | `1` to `8` | With `death_timed_cover = true`: speed of your death animation. `1` is the game's own. |
-| `you_died_seconds` | `0` to `10`, or `game` | Seconds "YOU DIED" stays before the respawn starts. `game` leaves the game's own time (3.8) alone. Any number changes the game's own setting, so it also applies to deaths that use the normal loading screen. With `death_timed_cover = true`, a long time keeps the covered screen waiting. |
-| `fast_cover` | `true` / `false` | No waits of the mod's own before the world shows: the cover comes in within 0.15 seconds, starts as soon as "YOU DIED" appears (with `death_timed_cover`), the game's 1.5-second dead pose is cut. A boss's line is still waited for unless `skip_boss_voice_lines` or `cut_boss_voice_lines` is `true`. |
-| `fast_uncover` | `true` / `false` | The world opens in about 0.15 seconds, the stand-up plays at 20x (`stand_up_speed` is then ignored), and the world opens without waiting for the scenery to finish fading in. |
+| `death_speed` | `1` to `8` | Speed of your death animation. `1` is the game's own. "YOU DIED" appears at a fixed point of the animation, so a faster death also brings it sooner. |
+| `you_died_seconds` | `0` to `10`, or `game` | When the respawn starts. A number: seconds from the moment the "YOU DIED" letters start to appear until the cover comes in. The letters take about 1.3 seconds to fade in and the game fades them out again after 3 to 3.5 seconds: `0` hides them at once, `2` leaves them readable for a moment, and above about `3` you only wait longer on your dead character (`5` is about the game's own wait). `game`: the game's own timing, untouched; the cover starts when the game would start its loading screen. |
+
+`death_speed` and `you_died_seconds` are independent: `death_speed = 1` with `you_died_seconds =
+game` is exactly the game's death, and each can be changed without the other.
+
+With a number:
+
+- A death that ends in the Stake of Marika choice or in the normal loading screen waits for
+  that time as well.
+- A time under `1.5` also ends the game's 1.5-second pause on your dead character as soon as
+  the screen is covered.
+- With `quick_respawn = boss_only`, deaths outside a boss fight are not touched: they keep the
+  game's own speed and "YOU DIED" time.
+
+| Setting | Values | What it does |
+|---|---|---|
+| `fast_cover` | `true` / `false` | The shortest covered time: no minimum time in the dark and no pause before the world opens, and the Grace lights come in within 0.15 seconds. It does not change when the cover starts (`you_died_seconds`), the fog times, or the wait for a boss's line. |
+| `fast_uncover` | `true` / `false` | The world opens without waiting for the scenery to finish fading in, and the Grace lights clear at full speed. It does not change the fog times or `stand_up_speed`. |
 | `stand_up_speed` | `1` to `20` | Speed of the stand-up animation. `1` is the game's own 2-second stand-up. |
-| `fade_in_timeout_ms` | `0` to `4500` (default `3000`) | Safety limit on how long the screen stays covered after the revive, for example if you keep moving the camera. Values shorter than the stand-up may show it. |
+| `fade_in_timeout_ms` | `0` to `4500` (default `3000`) | Safety limit on the wait for the stand-up and the camera after the revive, for example if you keep moving the camera. It matters mostly when a cover cannot be drawn and the plain black fade stands in. |
 
 ## Boss lines when you die
 
 | Setting | Values | What it does |
 |---|---|---|
-| `skip_boss_voice_lines` | `true` / `false` | `false`: a boss's line when you die (Margit's taunt, ...) plays to its end, up to 8 seconds, before the respawn starts. `true`: the respawn starts at once and the line goes on during it. |
-| `cut_boss_voice_lines` | `true` / `false` | `true`: the respawn starts at once and the line is silenced when it starts (whatever `skip_boss_voice_lines` says). |
+| `boss_voice_lines` | `wait` / `play_on` / `cut` | What happens to a boss's line when you die (Margit's taunt, ...). `wait`: it plays to its end, up to 8 seconds, before the respawn starts. `play_on`: the respawn starts at once and the line goes on during it. `cut`: the respawn starts at once and the line is silenced. |
 
 ## Cover look
 
 | Setting | Values | What it does |
 |---|---|---|
-| `fog_in_seconds` | `0` to `0.8` (default `0.55`) | `grey_fog` and `gold_fog`: the fog coming in. |
-| `fog_out_seconds` | `0` to `2` (default `0.9`) | `grey_fog` and `gold_fog`: the fog clearing (cut to 0.15 seconds by `fast_uncover`). |
-| `black_fade_duration` | `0` to `0.8` (default `0.12`) | `black`: the fade each way. Also used whenever a cover cannot be drawn. |
+| `fog_in_seconds` | `0` to `0.8` | `grey_fog` and `gold_fog`: the fog coming in. |
+| `fog_out_seconds` | `0` to `2` | `grey_fog` and `gold_fog`: the fog clearing. |
+
+The `black` fade has one fixed, short time each way.
+
+A setting you write is used exactly as written, under every `respawn_speed` and with
+`fast_cover` and `fast_uncover`.
 
 The cover is drawn by the DLL itself, in a small Direct3D 12 pass just before each frame is
 shown, and only while it is on screen. If it cannot be drawn (an unusual display format, or
@@ -92,17 +109,14 @@ you are dying, respawning or loading, or while the game window is not in front, 
 Quick respawn starts once your character and camera have been ready for five seconds after
 loading a save; until then, deaths use the normal respawn.
 
-With a cover (every effect but `black`), the uncover starts once the world reset is done and the
-camera is placed behind the character, as the stand-up starts. With the black fade, the screen
-stays black until:
+Every effect, `black` included, works the same way: the world opens once the world reset is done,
+the camera is placed behind the character and the scenery around the respawn point has finished
+fading in (`fast_uncover` does not wait for the scenery). The stand-up starts at the same moment,
+so you see it as after a normal respawn.
 
-1. the world reset has finished and the character is at the grace or Stake;
-2. the stand-up animation has finished;
-3. the camera has been placed behind the character and has stopped moving.
-
-With the game's own stand-up speed this takes a bit over 2 seconds. `fade_in_timeout_ms` is only
-a safety limit: if these steps take longer, the screen fades in anyway, and after 5 seconds of
-black it always does.
+Only when a cover cannot be drawn and the game's plain black fade stands in, the screen stays
+black until the stand-up has finished and the camera has stopped moving; `fade_in_timeout_ms`
+bounds that wait. After 5 seconds the screen always opens.
 
 ## Respawning at the fog gate
 

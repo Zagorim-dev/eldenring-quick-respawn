@@ -6,11 +6,29 @@
   not shown.
 - `respawn_at_gate` works the same with `boss_only` and `enabled` and at every `respawn_speed`,
   also when the boss dies just after you.
+- Advanced settings are simpler: `you_died_seconds` is the time from "YOU DIED" appearing to the
+  respawn (`game` keeps the game's own timing), `death_speed` works on its own, and
+  `boss_voice_lines` sets what happens to a boss's line. A setting you write is always used
+  exactly as written: `fast_cover` and `fast_uncover` leave the fog times, the stand-up speed and
+  the moment the cover starts alone.
 - Fixed: in the open world, some map scripts stayed stopped after a quick respawn until the
   area was loaded again.
 - Fixed: a quick respawn to a place away from where you died (the grace picked at a Stake of
   Marika, for example) could fail halfway and fall back to the loading screen.
 - Fixed: fast travel was written to the log as a normal-respawn fallback.
+
+**Settings files from 0.1.0-beta need an update.** These lines are not read any more; each one
+is reported in the log and the rest of the file still applies:
+
+| 0.1.0-beta | Now |
+|---|---|
+| `death_timed_cover = false` | `you_died_seconds = game` and `death_speed = 1` |
+| `skip_boss_voice_lines`, `cut_boss_voice_lines` | `boss_voice_lines = wait`, `play_on` or `cut` |
+| `grace_fast_cover`, `grace_fast_uncover` | `fast_cover`, `fast_uncover` |
+| `black_fade_duration` | removed: the black fade has one fixed time |
+
+To start from a fresh file, close the game and delete `quick_respawn.ini`; the next launch
+writes a new one.
 
 ## 0.1.0-beta
 

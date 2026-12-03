@@ -328,6 +328,11 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
             );
             return false;
         }
+        // The letters get their "YOU DIED" time first, whatever follows: the cover, the game's
+        // Stake / grace choice or a respawn left to the game.
+        if hold_step_for_early_cover() {
+            return true;
+        }
         // An unreadable retry point is the game's to handle.
         let retry = retry_point(base);
         if retry.is_none() || choice_opens(retry != Some(0), || gate_takes_death(base, fight_noted))
@@ -337,13 +342,8 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
             end_early_cover();
             return false;
         }
-        // The death-timed cover starts before the respawn: the letters, the dead pose and a
-        // boss's line come first, then the cover, then the death step.
-        if hold_step_for_early_cover() {
-            return true;
-        }
-        // The death animation's end kills the player again: the revive waits for it (a fast
-        // death speed with fast cover can otherwise reach the step first).
+        // The death animation's end kills the player again: the revive waits for it (a short
+        // "YOU DIED" time can otherwise reach the step first).
         if hold_step_for_death_animation(base) {
             return true;
         }

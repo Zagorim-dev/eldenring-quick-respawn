@@ -1008,7 +1008,7 @@ fn early_cover_follows_the_letters_of_any_death_animation_at_its_speed() {
     assert_eq!(death_end_ms(-1.0, 2.0, 2.0), None);
     assert_eq!(death_end_ms(0.0, 2.0, f32::NAN), None);
     // The cover follows the letters (sound with them), whenever they come.
-    let after = COVER_AFTER_LETTERS_MS;
+    let after = 2_000;
     assert!(!early_cover_due(1_000 + after - 1, 1_000, 9_000, after));
     assert!(early_cover_due(1_000 + after, 1_000, 9_000, after));
     // No letters seen: the animation's end instead.
@@ -1016,10 +1016,8 @@ fn early_cover_follows_the_letters_of_any_death_animation_at_its_speed() {
     assert!(early_cover_due(9_000 + after, 0, 9_000, after));
     // At a fast death speed a 6.67 s death animation lasts 1.67 s.
     assert_eq!(death_end_ms(0.0, 6.67, 4.0), Some(1_667));
-    // Fast cover removes the wait; the letters themselves still gate the cover.
-    assert_eq!(cover_after_letters_ms(false), COVER_AFTER_LETTERS_MS);
-    assert_eq!(cover_after_letters_ms(true), 0);
-    let fast = cover_after_letters_ms(true);
+    // A "YOU DIED" time of 0 removes the wait; the letters themselves still gate the cover.
+    let fast = 0;
     assert!(!early_cover_due(999, 1_000, 9_000, fast));
     assert!(early_cover_due(1_000, 1_000, 9_000, fast));
     assert!(
@@ -1028,24 +1026,48 @@ fn early_cover_follows_the_letters_of_any_death_animation_at_its_speed() {
     );
     // A garbage animation end never wraps around.
     assert!(!early_cover_due(u64::MAX - 1, 0, u64::MAX, after));
-    assert!(!early_cover_orphaned(u64::MAX - 1, u64::MAX));
-    assert!(early_cover_orphaned(30_000, 1_000));
+    assert!(!early_cover_orphaned(u64::MAX - 1, u64::MAX, after));
+    assert!(early_cover_orphaned(30_000, 1_000, after));
 }
 
 #[test]
-fn without_fast_cover_the_letters_and_the_dead_pose_come_before_the_cover() {
-    // The letters (full after ~1.3 s, shown 1 s) and the 1.5 s dead pose run together: the cover
-    // starts after the longer.
-    assert_eq!(
-        COVER_AFTER_LETTERS_MS, 2_300,
-        "after the 1.5 s dead pose too"
-    );
+fn the_orphan_limit_leaves_room_for_the_you_died_time_and_a_whole_talk_line() {
+    let end = 5_000;
+    for after in [0, 2_000, 10_000] {
+        // The latest cover: due only from the animation's end, then a line of the longest wait.
+        let latest = end + after + TALK_WAIT_MAX_MS;
+        assert!(early_cover_holds_step(true, latest, end, after), "{after}");
+        assert!(!early_cover_orphaned(latest, end, after), "{after}");
+    }
+}
+
+#[test]
+fn the_death_step_waits_for_the_you_died_time_and_a_death_speed_alone_is_tracked() {
+    // A death is tracked for a "YOU DIED" time, or for a death speed above the game's alone.
+    assert!(tracks_deaths(true, 1.0) && tracks_deaths(false, 2.0));
+    assert!(!tracks_deaths(false, 1.0));
+    // A cover that comes up inside the 1.5 s dead pose ends its rest; a later one has none left.
+    assert!(cover_cuts_dead_pose(0) && cover_cuts_dead_pose(1_499));
+    assert!(!cover_cuts_dead_pose(1_500) && !cover_cuts_dead_pose(2_000));
     // The death step (letters + ~1.45 s) is held while the cover has not started yet ...
-    assert!(early_cover_holds_step(true, 2_450, 1_000));
+    assert!(early_cover_holds_step(true, 2_450, 1_000, 2_000));
     // ... not once it started (or no death is tracked) ...
-    assert!(!early_cover_holds_step(false, 2_450, 1_000));
+    assert!(!early_cover_holds_step(false, 2_450, 1_000, 2_000));
     // ... and never past the orphan limit.
-    assert!(!early_cover_holds_step(true, 30_000, 1_000));
+    assert!(!early_cover_holds_step(true, 30_000, 1_000, 2_000));
+}
+
+#[test]
+fn a_death_without_a_death_animation_still_gets_the_you_died_time() {
+    // Dead since 1 000, a 2 s "YOU DIED" time: held until 3 000.
+    assert!(untracked_death_holds_step(true, 1_000, 1_000, 2_000));
+    assert!(untracked_death_holds_step(true, 1_000, 2_999, 2_000));
+    assert!(!untracked_death_holds_step(true, 1_000, 3_000, 2_000));
+    // A tracked death has its own hold; no death seen, or a time of 0: no hold.
+    assert!(!untracked_death_holds_step(false, 1_000, 1_500, 2_000));
+    assert!(!untracked_death_holds_step(true, 0, 1_500, 2_000));
+    assert!(!untracked_death_holds_step(true, 1_000, 1_000, 0));
+    assert!(!untracked_death_holds_step(true, u64::MAX, u64::MAX, 2_000));
 }
 
 #[test]
