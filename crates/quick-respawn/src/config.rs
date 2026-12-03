@@ -61,9 +61,13 @@ pub(crate) enum Mode {
 impl Mode {
     pub(crate) const ALL: [Self; 3] = [Self::Disabled, Self::BossOnly, Self::Enabled];
 
+    /// Also accepts a boolean: `true` = `enabled`, `false` = `disabled`.
     fn parse(value: &str) -> Option<Self> {
         let lower = value.to_ascii_lowercase();
-        Self::ALL.into_iter().find(|mode| mode.name() == lower)
+        Self::ALL
+            .into_iter()
+            .find(|mode| mode.name() == lower)
+            .or_else(|| parse_bool(value).map(|on| if on { Self::Enabled } else { Self::Disabled }))
     }
 
     pub(crate) fn name(self) -> &'static str {
@@ -353,7 +357,7 @@ fn unused_reason(key: &str, options: &Options) -> Option<String> {
 /// What an invalid value of `key` leaves in place when no other line sets it.
 fn kept_value(key: &str) -> &'static str {
     match key {
-        "quick_respawn" => "only disabled, boss_only or enabled is read, anything else is off",
+        "quick_respawn" => "it is off (use disabled, boss_only or enabled)",
         "fast_loading" | "parallel_loading_setup" | "fast_weather_transitions" => {
             "keeping the faster_loading_screens value"
         }
@@ -590,8 +594,8 @@ mod tests {
         for (text, line) in [
             ("respawn_effect = gold_fog\nrespawn_effect = purple\n", 1),
             ("respawn_effect = purple\nrespawn_effect = gold_fog\n", 2),
-            ("quick_respawn = enabled\nquick_respawn = off\n", 1),
-            ("quick_respawn = off\nquick_respawn = enabled\n", 2),
+            ("quick_respawn = enabled\nquick_respawn = maybe\n", 1),
+            ("quick_respawn = maybe\nquick_respawn = enabled\n", 2),
             ("respawn_speed = safe\nrespawn_speed = slow\n", 1),
             ("death_speed = 3\ndeath_speed = 30\n", 1),
         ] {
@@ -604,8 +608,8 @@ mod tests {
             );
         }
         // No valid line: what applies instead.
-        let (_, notes) = parse("quick_respawn = off\n");
-        assert!(notes[0].ends_with("anything else is off"), "{notes:?}");
+        let (_, notes) = parse("quick_respawn = maybe\n");
+        assert!(notes[0].contains("; it is off"), "{notes:?}");
     }
 
     #[test]
@@ -710,14 +714,14 @@ mod tests {
     }
 
     #[test]
-    fn quick_respawn_takes_its_three_modes_by_name_only() {
+    fn quick_respawn_takes_three_modes_or_a_boolean_and_anything_else_is_off() {
         assert_eq!(Config::default().quick_respawn, Mode::BossOnly);
         assert!(Config::default().respawn.boss_only, "boss_only by default");
         // Any other value is off, whatever it was meant to be.
-        for value in ["false", "off", "0", "disable", "true", "bosses", ""] {
+        for value in ["disable", "flase", "bosses", ""] {
             let (config, notes) = parse(&format!("quick_respawn = {value}\n"));
             assert_eq!(notes.len(), 1, "{value}: {notes:?}");
-            assert!(notes[0].contains("anything else is off"), "{notes:?}");
+            assert!(notes[0].contains("; it is off"), "{notes:?}");
             assert_eq!(config.quick_respawn, Mode::Disabled, "{value}");
             assert!(!config.respawn.boss_only, "{value}");
         }
@@ -735,6 +739,10 @@ mod tests {
             ("boss_only", Mode::BossOnly),
             ("Boss_Only", Mode::BossOnly),
             ("enabled", Mode::Enabled),
+            ("true", Mode::Enabled),
+            ("on", Mode::Enabled),
+            ("false", Mode::Disabled),
+            ("0", Mode::Disabled),
         ] {
             let (config, notes) = parse(&format!("quick_respawn = {value}\n"));
             assert!(notes.is_empty(), "{value}: {notes:?}");
