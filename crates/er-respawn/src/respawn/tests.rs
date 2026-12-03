@@ -1295,6 +1295,15 @@ fn the_fade_is_cancelled_when_the_game_moves_on() {
 }
 
 #[test]
+fn a_pending_load_with_a_living_player_is_a_warp_not_a_death() {
+    assert!(load_is_warp(Some(1900)));
+    assert!(load_is_warp(Some(1)));
+    assert!(!load_is_warp(Some(0)));
+    assert!(!load_is_warp(Some(-5)));
+    assert!(!load_is_warp(None));
+}
+
+#[test]
 fn the_plate_snaps_black_just_before_the_cover_is_opaque() {
     assert!(plate_snap_due(true, None, 0, 0.55), "opaque");
     assert!(!plate_snap_due(false, Some(0.5), 0, 0.55));

@@ -6,6 +6,7 @@
   area was loaded again.
 - Fixed: a quick respawn to a place away from where you died (the grace picked at a Stake of
   Marika, for example) could fail halfway and fall back to the loading screen.
+- Fixed: fast travel was written to the log as a normal-respawn fallback.
 
 ## 0.1.0-beta
 

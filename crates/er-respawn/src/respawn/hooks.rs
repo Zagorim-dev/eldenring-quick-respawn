@@ -117,6 +117,17 @@ fn dying_in_game(base: usize) -> bool {
             .is_some_and(|game_man| mem::read::<u8>(game_man + GAME_MAN_DEATH_WARP) == Some(1))
 }
 
+/// A pending load with the player alive is a warp (fast travel, a script's move), not a death.
+pub(super) fn load_is_warp(hp: Option<i32>) -> bool {
+    hp.is_some_and(|hp| hp > 0)
+}
+
+fn player_hp(base: usize) -> Option<i32> {
+    main_player(base)
+        .and_then(data_module)
+        .and_then(|data| mem::read::<i32>(data + DATA_HP))
+}
+
 /// Shows the revival choice over the live scene. The game just started its blackout and entered
 /// the fade-wait state; clearing the plate and advancing to the dialog-open state skips only that
 /// wait.
@@ -302,6 +313,9 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
         }
         return false;
     } else {
+        if load_is_warp(player_hp(base)) {
+            return false;
+        }
         // Boss death or not: read once, as soon as the death is pending.
         note_boss_fight(base);
         // `boss_only`: a death outside a boss fight is the game's own from here on.
