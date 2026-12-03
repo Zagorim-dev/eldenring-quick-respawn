@@ -483,6 +483,19 @@ fn reload_counts_the_blocks_it_could_not_restart() {
 }
 
 #[test]
+fn only_open_world_tiles_larger_than_a_block_use_the_tile_script_pair() {
+    assert!(spans_blocks(0x3c0a_0802));
+    assert!(spans_blocks(0x3c0b_0912));
+    assert!(spans_blocks(0x3d15_1501));
+    assert!(!spans_blocks(0x3c2a_2500));
+    assert!(!spans_blocks(0x3c2a_2510));
+    assert!(!spans_blocks(0x2001_0000));
+    assert!(!spans_blocks(0x0f00_0002));
+    assert!(!spans_blocks(0x5900_0002));
+    assert!(!spans_blocks(u32::MAX));
+}
+
+#[test]
 fn an_event_reload_error_keeps_its_count_and_reason() {
     assert_eq!(EventReloadError::Unresolved { stopped: 2 }.detail(), 2);
     assert_eq!(

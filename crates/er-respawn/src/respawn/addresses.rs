@@ -337,6 +337,14 @@ pub(super) const EMK_UNLOAD_BLOCK: usize = 0x5883a0;
 pub(super) const EMK_UNLOAD_ENTRY: [u8; 8] = [0x40, 0x55, 0x56, 0x57, 0x48, 0x83, 0xec, 0x70];
 pub(super) const EMK_LOAD_BLOCK: usize = 0x587e70;
 pub(super) const EMK_LOAD_ENTRY: [u8; 8] = [0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00];
+/// The same pair for an open-world tile that spans several map blocks: it runs the script file
+/// of every block it covers under its own id.
+pub(super) const EMK_UNLOAD_TILE: usize = 0x5884d0;
+pub(super) const EMK_LOAD_TILE: usize = 0x587f90;
+pub(super) const EMK_TILE_ENTRY: [u8; 8] = [0x40, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55];
+/// Open-world areas are `OVERWORLD_AREA_FIRST..OVERWORLD_AREA_FIRST + OVERWORLD_AREAS`.
+pub(super) const OVERWORLD_AREA_FIRST: u32 = 0x32;
+pub(super) const OVERWORLD_AREAS: u32 = 0x27;
 pub(super) const BLOCK_INFO_VTABLE: usize = 0x2a82620;
 pub(super) const BLOCK_INFO_ID: usize = 8;
 pub(super) const BLOCK_INFO_LOADED: usize = 0xb8;

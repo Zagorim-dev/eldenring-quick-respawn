@@ -119,6 +119,28 @@ fn block_info(base: usize, owner: usize, block: u32) -> Option<usize> {
 
 type BlockEvents = unsafe extern "system" fn(usize, usize);
 
+/// An open-world tile larger than one map block (the low digit of its id is its size level).
+/// The game stops and starts its scripts with the tile pair, not the block pair.
+pub(in crate::respawn) fn spans_blocks(block: u32) -> bool {
+    (block >> 24).wrapping_sub(OVERWORLD_AREA_FIRST) < OVERWORLD_AREAS && block & 0xf != 0
+}
+
+fn stop_entry(block: u32) -> usize {
+    if spans_blocks(block) {
+        EMK_UNLOAD_TILE
+    } else {
+        EMK_UNLOAD_BLOCK
+    }
+}
+
+fn start_entry(block: u32) -> usize {
+    if spans_blocks(block) {
+        EMK_LOAD_TILE
+    } else {
+        EMK_LOAD_BLOCK
+    }
+}
+
 /// Stops every map's event scripts as the stock world teardown does (the boss fight scripts stop
 /// with them) and remembers the blocks for [`reload_block_events`].
 pub(in crate::respawn) fn unload_block_events(base: usize, world: usize) {
@@ -138,7 +160,7 @@ pub(in crate::respawn) fn unload_block_events(base: usize, world: usize) {
         };
         // SAFETY: entry bytes checked before arming; the stock unload passes this same singleton
         // and loaded block record on the main thread.
-        unsafe { std::mem::transmute::<usize, BlockEvents>(base + EMK_UNLOAD_BLOCK)(emk, info) };
+        unsafe { std::mem::transmute::<usize, BlockEvents>(base + stop_entry(block))(emk, info) };
         slot.store(block, Relaxed);
         unloaded += 1;
     }
@@ -237,7 +259,7 @@ pub(in crate::respawn) fn reload_block_events(base: usize) -> Result<(), EventRe
             return false;
         };
         // SAFETY: entry bytes checked before arming; same arguments as the stock block load.
-        unsafe { std::mem::transmute::<usize, BlockEvents>(base + EMK_LOAD_BLOCK)(emk, info) };
+        unsafe { std::mem::transmute::<usize, BlockEvents>(base + start_entry(block))(emk, info) };
         true
     });
     match stopped {

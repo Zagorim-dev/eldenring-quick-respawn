@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: in the open world, some map scripts stayed stopped after a quick respawn until the
+  area was loaded again.
+
 ## 0.1.0-beta
 
 First public beta, for Elden Ring 1.17.2.

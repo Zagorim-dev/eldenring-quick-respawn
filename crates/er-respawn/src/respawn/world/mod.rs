@@ -45,7 +45,10 @@ pub(super) use self::talk_scripts::{
 #[cfg(test)]
 pub(super) use self::{
     deaths::death_uncounted,
-    events::{EventReloadError, collect_event_blocks, push_block, restart_blocks, should_reload},
+    events::{
+        EventReloadError, collect_event_blocks, push_block, restart_blocks, should_reload,
+        spans_blocks,
+    },
     hud::{boss_slot_address, hp_bar_shown},
     music::bgm_playing,
     stain::{StainAction, stain_action},
