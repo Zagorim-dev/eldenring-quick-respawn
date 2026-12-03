@@ -25,7 +25,7 @@ checksum = "f6579ea71cdf01b8ec995719df66f69ea2a08ea6406d0a4485a666a55f234c1a"
 
 [[package]]
 name = "er-loading"
-version = "0.2.0-beta"
+version = "0.2.1-beta"
 dependencies = [
  "er-patch",
  "from-singleton",
@@ -35,14 +35,14 @@ dependencies = [
 
 [[package]]
 name = "er-patch"
-version = "0.2.0-beta"
+version = "0.2.1-beta"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "er-respawn"
-version = "0.2.0-beta"
+version = "0.2.1-beta"
 dependencies = [
  "er-patch",
  "windows",
@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "quick-respawn"
-version = "0.2.0-beta"
+version = "0.2.1-beta"
 dependencies = [
  "er-loading",
  "er-patch",
