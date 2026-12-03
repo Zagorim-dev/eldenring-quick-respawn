@@ -236,9 +236,8 @@ pub(super) fn respawn_point_elsewhere(base: usize, player: usize) -> bool {
     let Some(source) = mem::read::<u32>(player + CHR_BLOCK) else {
         return false;
     };
-    // A gate respawn stays in this block, wherever the respawn point is. The fight state is not
-    // latched yet: read the boss bar now.
-    if gate_route(game_man, source, || boss_bar_active(base)).is_ok() {
+    // A gate respawn stays in this block, wherever the respawn point is.
+    if gate_route(game_man, source, || boss_seen(base)).is_ok() {
         return false;
     }
     let spawn_point = mem::read::<u32>(game_man + GAME_MAN_SPAWN_POINT);

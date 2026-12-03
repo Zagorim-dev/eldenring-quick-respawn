@@ -248,6 +248,9 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
         update_spark_anchor(base, cover::aspect());
     }
     tick_completion(base, status);
+    if status == Status::Armed && AUTO_ENABLED.load(Relaxed) {
+        watch_boss_fight(base);
+    }
     track_early_cover(base, status);
     if !matches!(status, Status::Armed | Status::Fading) {
         return false;

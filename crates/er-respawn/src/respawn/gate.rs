@@ -26,9 +26,9 @@ pub(super) static GATE_DECISION: AtomicU32 = AtomicU32::new(0);
 static FIGHT_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// This death's bar has been read (once per death, [`forget_boss_fight`] rearms it).
 static FIGHT_NOTED: AtomicBool = AtomicBool::new(false);
-/// `boss_only`: a boss bar was up at some read during this death. Unlike [`FIGHT_ACTIVE`] (which
-/// the gate route reads and which is forgotten while a Stake / grace choice is open), it is kept
-/// until the player is alive again, so the respawn after the choice still counts as a boss death.
+/// A boss bar was up at some read during this death ([`boss_seen`]), for `boss_only` and the gate
+/// route. Unlike [`FIGHT_ACTIVE`] (forgotten while a Stake / grace choice is open), it is kept until
+/// the player is alive again, so the respawn after the choice still counts as a boss death.
 static BOSS_DEATH: AtomicBool = AtomicBool::new(false);
 
 /// Log text of a `Snapshot::last_gate` code.
@@ -60,6 +60,21 @@ fn player_dead(base: usize) -> bool {
         .is_some_and(|data| mem::read::<i32>(data + DATA_HP) == Some(0))
 }
 
+/// Every frame while armed: reads the boss bar from the player's first dead frame on, so the death
+/// counts as a boss death at every death speed and "YOU DIED" time, even if the boss dies before
+/// the death step.
+pub(super) fn watch_boss_fight(base: usize) {
+    let wanted = RESPAWN_AT_GATE.load(Relaxed) || BOSS_ONLY.load(Relaxed);
+    if boss_read_due(wanted, BOSS_DEATH.load(Relaxed), || player_dead(base)) {
+        boss_seen(base);
+    }
+}
+
+/// [`watch_boss_fight`]'s decision; `dead` is read only with an option on and no bar seen yet.
+pub(super) fn boss_read_due(wanted: bool, seen: bool, dead: impl FnOnce() -> bool) -> bool {
+    wanted && !seen && dead()
+}
+
 /// Once per death, the first frame it is pending: reads whether a boss health bar is up. (The
 /// battle music flags are no boss signal: they come on for ordinary fights too.) Does nothing
 /// unless `respawn_at_gate` or `boss_only` is on. With `respawn_at_gate`, a boss death also sends
@@ -69,30 +84,31 @@ pub(super) fn note_boss_fight(base: usize) {
     if !(gate || BOSS_ONLY.load(Relaxed)) || FIGHT_NOTED.swap(true, Relaxed) {
         return;
     }
-    let boss = boss_bar_active(base);
+    let boss = boss_seen(base);
     FIGHT_ACTIVE.store(boss, Relaxed);
-    if boss {
-        BOSS_DEATH.store(true, Relaxed);
-        if gate {
-            stop_boss_music(base);
+    if boss && gate {
+        stop_boss_music(base);
+    }
+}
+
+/// Whether a boss bar was up at some read during this death. A bar seen now is latched for the
+/// rest of the death: a boss that dies after the player (poison, a trade) loses its bar before the
+/// death step, which must decide as the death-timed cover did. Call it only while the player is
+/// dead. Main thread.
+pub(super) fn boss_seen(base: usize) -> bool {
+    BOSS_DEATH.load(Relaxed) || {
+        let boss = boss_bar_active(base);
+        if boss {
+            BOSS_DEATH.store(true, Relaxed);
         }
+        boss
     }
 }
 
 /// Whether `boss_only` leaves this death to the game: the option is on and no boss bar was up
-/// during this death. A bar seen now is latched for the rest of the death: a boss that dies after
-/// the player (poison, a trade) loses its bar before the death step, which must not then decline
-/// a death the cover already took. Call it only while the player is dead. Main thread.
+/// during this death ([`boss_seen`]).
 pub(super) fn boss_only_declines(base: usize) -> bool {
-    boss_only_check(BOSS_ONLY.load(Relaxed), || {
-        BOSS_DEATH.load(Relaxed) || {
-            let boss = boss_bar_active(base);
-            if boss {
-                BOSS_DEATH.store(true, Relaxed);
-            }
-            boss
-        }
-    })
+    boss_only_check(BOSS_ONLY.load(Relaxed), || boss_seen(base))
 }
 
 /// [`boss_only_declines`]'s decision; `boss_death` is read only with the option on.
@@ -128,7 +144,7 @@ pub(super) fn fight_noted() -> bool {
 /// (`boss_fight`), and GameMan holds a gate pose in the player's own block (`source`). The error
 /// is a skip code (0 = option off). `boss_fight` is called only with the option on: the death step
 /// passes [`fight_noted`]; the death-timed cover, which decides before [`note_boss_fight`] ran,
-/// reads the boss bar itself. The pose is placed later by [`gate_pose`].
+/// passes [`boss_seen`]. The pose is placed later by [`gate_pose`].
 pub(super) fn gate_route(
     game_man: usize,
     source: u32,
@@ -183,6 +199,14 @@ mod tests {
         assert_eq!(gate_check(true, 7, 8, true), Err(SKIP_OTHER_BLOCK));
         assert_eq!(gate_check(true, 7, 7, false), Err(SKIP_NO_FIGHT));
         assert_eq!(gate_check(false, 7, 8, false), Err(SKIP_NO_POSE));
+    }
+
+    #[test]
+    fn the_boss_bar_is_read_while_dead_until_one_is_seen() {
+        assert!(boss_read_due(true, false, || true));
+        assert!(!boss_read_due(true, false, || false), "alive");
+        assert!(!boss_read_due(true, true, || panic!("already seen")));
+        assert!(!boss_read_due(false, false, || panic!("no option on")));
     }
 
     #[test]

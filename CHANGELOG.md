@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `respawn_at_gate` works the same with `boss_only` and `enabled` and at every `respawn_speed`,
+  also when the boss dies just after you.
 - Fixed: in the open world, some map scripts stayed stopped after a quick respawn until the
   area was loaded again.
 - Fixed: a quick respawn to a place away from where you died (the grace picked at a Stake of
