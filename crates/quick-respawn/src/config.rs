@@ -350,7 +350,7 @@ fn unused_reason(key: &str, options: &Options) -> Option<String> {
     })
 }
 
-/// What an invalid value of `key` leaves in place.
+/// What an invalid value of `key` leaves in place when no other line sets it.
 fn kept_value(key: &str) -> &'static str {
     match key {
         "quick_respawn" => "only disabled, boss_only or enabled is read, anything else is off",
@@ -390,8 +390,8 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
         }
         lines.push((number, key, value.trim()));
     }
-    let invalid =
-        |key: &str, value: &str| format!("invalid value '{value}' for {key}; {}", kept_value(key));
+    // The lines with a valid value, and those without.
+    let (mut set, mut rejected) = (Vec::new(), Vec::new());
     let (mut speed, mut all_loading) = (Speed::default(), true);
     for (number, key, value) in &lines {
         let ok = match key.as_str() {
@@ -399,8 +399,10 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
             "faster_loading_screens" => parse_bool(value).map(|v| all_loading = v),
             _ => continue,
         };
-        if ok.is_none() {
-            notes.push((*number, invalid(key, value)));
+        if ok.is_some() {
+            set.push((*number, key.clone()));
+        } else {
+            rejected.push((*number, key.clone(), *value));
         }
     }
     let base = speed.options();
@@ -410,7 +412,6 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
         loading: LoadingLevers::all(all_loading),
         ..Config::default()
     };
-    let mut set = Vec::new();
     for (number, key, value) in lines {
         let r = &mut config.respawn;
         let ok = match key.as_str() {
@@ -447,11 +448,11 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
             }
         };
         if ok.is_none() {
-            notes.push((number, invalid(&key, value)));
             // A misspelt "off" must not turn the respawn on.
             if key == "quick_respawn" && !set.iter().any(|(_, seen)| *seen == key) {
                 config.quick_respawn = Mode::Disabled;
             }
+            rejected.push((number, key, value));
             continue;
         }
         if PRESET_KEYS.contains(&key.as_str()) && !config.overridden.contains(&key) {
@@ -460,6 +461,14 @@ pub(crate) fn parse(text: &str) -> (Config, Vec<String>) {
         set.push((number, key));
     }
     config.respawn.boss_only = config.quick_respawn == Mode::BossOnly;
+    // Only here: the valid line may be below the invalid one.
+    for (number, key, value) in rejected {
+        let kept = match set.iter().rfind(|(_, seen)| *seen == key) {
+            Some((line, _)) => format!("keeping the value of line {line}"),
+            None => kept_value(&key).to_owned(),
+        };
+        notes.push((number, format!("invalid value '{value}' for {key}; {kept}")));
+    }
     // Only here: the effect may be set below the options it decides.
     for (number, key) in set {
         if let Some(reason) = unused_reason(&key, &config.respawn) {
@@ -574,6 +583,29 @@ mod tests {
         assert_ne!(DEFAULT_EFFECT, Effect::GoldFog);
         assert_eq!(config.respawn.effect, Effect::GoldFog);
         assert_eq!(notes.len(), 2, "{notes:?}");
+    }
+
+    #[test]
+    fn an_invalid_line_names_the_valid_line_that_counts() {
+        for (text, line) in [
+            ("respawn_effect = gold_fog\nrespawn_effect = purple\n", 1),
+            ("respawn_effect = purple\nrespawn_effect = gold_fog\n", 2),
+            ("quick_respawn = enabled\nquick_respawn = off\n", 1),
+            ("quick_respawn = off\nquick_respawn = enabled\n", 2),
+            ("respawn_speed = safe\nrespawn_speed = slow\n", 1),
+            ("death_speed = 3\ndeath_speed = 30\n", 1),
+        ] {
+            let (_, notes) = parse(text);
+            let invalid: Vec<_> = notes.iter().filter(|n| n.contains("invalid")).collect();
+            assert_eq!(invalid.len(), 1, "{text}: {notes:?}");
+            assert!(
+                invalid[0].ends_with(&format!("; keeping the value of line {line}")),
+                "{text}: {notes:?}"
+            );
+        }
+        // No valid line: what applies instead.
+        let (_, notes) = parse("quick_respawn = off\n");
+        assert!(notes[0].ends_with("anything else is off"), "{notes:?}");
     }
 
     #[test]
