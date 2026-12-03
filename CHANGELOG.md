@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-beta
 
 - `respawn_at_gate` also applies when a Stake of Marika is near: the Stake / grace choice is
   not shown.
