@@ -4,7 +4,9 @@
 its line anywhere in `quick_respawn.ini` and save. A line you add replaces the value that
 `respawn_speed` or `faster_loading_screens` would give it; the log lists these as `overridden`.
 An invalid value keeps the normal one and is reported in the log, as are a line that is not a
-setting and a setting that does nothing with your other settings.
+setting and a setting that does nothing with your other settings. The exception is
+`quick_respawn`: any value other than `disabled`, `boss_only` or `enabled` switches it off, unless
+another line sets it to one of those.
 
 ## Changing settings while the game runs
 

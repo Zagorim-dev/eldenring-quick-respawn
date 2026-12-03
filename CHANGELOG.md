@@ -23,6 +23,7 @@ is reported in the log and the rest of the file still applies:
 
 | 0.1.0-beta | Now |
 |---|---|
+| `quick_respawn = true` / `false` | `quick_respawn = enabled` / `disabled` (or `boss_only`); any other value, `true` included, switches it off |
 | `death_timed_cover = false` | `you_died_seconds = game` and `death_speed = 1` |
 | `skip_boss_voice_lines`, `cut_boss_voice_lines` | `boss_voice_lines = wait`, `play_on` or `cut` |
 | `grace_fast_cover`, `grace_fast_uncover` | `fast_cover`, `fast_uncover` |

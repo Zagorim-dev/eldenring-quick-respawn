@@ -271,10 +271,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Windows-1252 (an accented comment), then UTF-16 with its BOM.
-        let ansi = b"# d\xe9sactiv\xe9\nquick_respawn = false\n".to_vec();
+        let ansi = b"# d\xe9sactiv\xe9\nquick_respawn = disabled\n".to_vec();
         let utf16: Vec<u8> = [0xfeff_u16]
             .into_iter()
-            .chain("quick_respawn = false\r\n".encode_utf16())
+            .chain("quick_respawn = disabled\r\n".encode_utf16())
             .flat_map(u16::to_le_bytes)
             .collect();
         for bytes in [ansi, utf16] {
