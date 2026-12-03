@@ -4,6 +4,8 @@
 
 - Fixed: in the open world, some map scripts stayed stopped after a quick respawn until the
   area was loaded again.
+- Fixed: a quick respawn to a place away from where you died (the grace picked at a Stake of
+  Marika, for example) could fail halfway and fall back to the loading screen.
 
 ## 0.1.0-beta
 

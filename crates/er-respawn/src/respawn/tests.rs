@@ -466,20 +466,56 @@ fn reload_counts_the_blocks_it_could_not_restart() {
     let saved = [
         (0x0f00_0000, false), // ours: restarted
         (0x3c2a_2500, false), // restarted by a load meanwhile: skipped, not stopped
-        (0x1000_0000, false), // ours, no record: left stopped
-        (0x1100_0000, true),  // residual, no record: left stopped
+        (0x1000_0000, false), // ours, unusable record: left stopped
+        (0x1100_0000, true),  // residual, unusable record: left stopped
+        (0x3c2b_2500, false), // ours, unloaded during the reset: nothing to restart
     ];
     let mut restarted = Vec::new();
-    let stopped = restart_blocks(saved, &running, |block| {
-        let resolved = block == 0x0f00_0000;
-        if resolved {
+    let result = restart_blocks(saved, &running, |block| match block {
+        0x0f00_0000 => {
             restarted.push(block);
+            BlockRecord::Loaded(0x1000)
         }
-        resolved
+        0x3c2b_2500 => BlockRecord::Unloaded { record: false },
+        _ => BlockRecord::Unusable,
     });
     assert_eq!(restarted, [0x0f00_0000]);
-    assert_eq!(stopped, 2);
-    assert_eq!(restart_blocks([], &running, |_| false), 0, "nothing saved");
+    assert_eq!(
+        result,
+        Restarted {
+            started: 1,
+            running: 1,
+            first_running: 0x3c2a_2500,
+            unloaded: 1,
+            first_unloaded: 0x3c2b_2500,
+            first_unloaded_why: 1,
+            stopped: 2,
+            first_stopped: 0x1000_0000,
+        }
+    );
+    // The block named as left stopped is never one that only left the world.
+    let result = restart_blocks(
+        [(1, false), (2, false), (3, false)],
+        &[],
+        |block| match block {
+            1 => BlockRecord::Unloaded { record: true },
+            2 => BlockRecord::Unusable,
+            _ => BlockRecord::Loaded(0x1000),
+        },
+    );
+    assert_eq!(
+        (
+            result.first_unloaded,
+            result.first_unloaded_why,
+            result.first_stopped
+        ),
+        (1, 2, 2)
+    );
+    assert_eq!(
+        restart_blocks([], &running, |_| BlockRecord::Unusable),
+        Restarted::default(),
+        "nothing saved"
+    );
 }
 
 #[test]
@@ -493,6 +529,38 @@ fn only_open_world_tiles_larger_than_a_block_use_the_tile_script_pair() {
     assert!(!spans_blocks(0x0f00_0002));
     assert!(!spans_blocks(0x5900_0002));
     assert!(!spans_blocks(u32::MAX));
+}
+
+#[test]
+fn a_block_without_a_loaded_record_is_unloaded_and_a_foreign_record_is_unusable() {
+    let block = 0x3c2a_2500;
+    let read = |info, vtable, id, loaded| classify_record(info, vtable, id, loaded, block);
+    assert_eq!(
+        read(0, false, None, None),
+        BlockRecord::Unloaded { record: false }
+    );
+    assert_eq!(
+        read(0x1000, true, Some(block), Some(0)),
+        BlockRecord::Unloaded { record: true }
+    );
+    let codes = [
+        BlockRecord::Loaded(0x1000),
+        BlockRecord::Unloaded { record: false },
+        BlockRecord::Unloaded { record: true },
+        BlockRecord::Unusable,
+    ]
+    .map(BlockRecord::code);
+    assert_eq!(codes, [0, 1, 2, 3]);
+    assert_eq!(
+        read(0x1000, true, Some(block), Some(1)),
+        BlockRecord::Loaded(0x1000)
+    );
+    assert_eq!(
+        read(0x1000, false, Some(block), Some(1)),
+        BlockRecord::Unusable
+    );
+    assert_eq!(read(0x1000, true, Some(7), Some(1)), BlockRecord::Unusable);
+    assert_eq!(read(0x1000, true, Some(block), None), BlockRecord::Unusable);
 }
 
 #[test]

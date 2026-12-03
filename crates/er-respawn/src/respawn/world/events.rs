@@ -106,15 +106,99 @@ pub(in crate::respawn) fn emk_system(base: usize) -> Option<usize> {
     mem::read::<usize>(base + EMK_SYSTEM_SLOT).filter(|&p| p != 0)
 }
 
-/// The loaded block record the native per-block event functions take.
-fn block_info(base: usize, owner: usize, block: u32) -> Option<usize> {
+/// Stopped blocks that had left the world when the last respawn restarted the scripts, the first
+/// of them and its [`BlockRecord::code`] (1 or 2).
+pub(in crate::respawn) static EVENT_BLOCKS_UNLOADED: AtomicU32 = AtomicU32::new(0);
+pub(in crate::respawn) static EVENT_BLOCK_UNLOADED: AtomicU32 = AtomicU32::new(0);
+pub(in crate::respawn) static EVENT_BLOCK_UNLOADED_WHY: AtomicU32 = AtomicU32::new(0);
+/// The first block the last restart left stopped (0 = none).
+pub(in crate::respawn) static EVENT_BLOCK_STOPPED: AtomicU32 = AtomicU32::new(0);
+
+/// The last stop and restart, for the log: blocks with scripts, blocks stopped, the first block
+/// not stopped and why ([`BlockRecord::code`]), blocks started again, blocks found running
+/// already and the first of them.
+pub(in crate::respawn) static EVENT_RESTART: [AtomicU32; 7] = [const { AtomicU32::new(0) }; 7];
+
+fn note(slot: usize, value: u32) {
+    if let Some(cell) = EVENT_RESTART.get(slot) {
+        cell.store(value, Relaxed);
+    }
+}
+
+/// A new stop begins: nothing of the previous respawn's restart is reported for this one.
+fn clear_notes() {
+    for cell in &EVENT_RESTART {
+        cell.store(0, Relaxed);
+    }
+    for cell in [
+        &EVENT_BLOCKS_UNLOADED,
+        &EVENT_BLOCK_UNLOADED,
+        &EVENT_BLOCK_UNLOADED_WHY,
+        &EVENT_BLOCK_STOPPED,
+    ] {
+        cell.store(0, Relaxed);
+    }
+}
+
+fn as_u32(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// What the map owner holds for a block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::respawn) enum BlockRecord {
+    /// The loaded record the native per-block event functions take.
+    Loaded(usize),
+    /// No record (`record` false), or the block's own record that is not loaded: the block has
+    /// no scripts to run, and the game's block load starts them when it comes back.
+    Unloaded { record: bool },
+    /// A record that does not read as this block's.
+    Unusable,
+}
+
+impl BlockRecord {
+    /// 0 loaded, 1 no record, 2 a record that is not loaded, 3 unusable.
+    pub(in crate::respawn) fn code(self) -> u32 {
+        match self {
+            Self::Loaded(_) => 0,
+            Self::Unloaded { record: false } => 1,
+            Self::Unloaded { record: true } => 2,
+            Self::Unusable => 3,
+        }
+    }
+}
+
+/// `info` is the lookup's result (0 = none); the other values are read from it.
+pub(in crate::respawn) fn classify_record(
+    info: usize,
+    vtable_ok: bool,
+    id: Option<u32>,
+    loaded: Option<u8>,
+    block: u32,
+) -> BlockRecord {
+    if info == 0 {
+        return BlockRecord::Unloaded { record: false };
+    }
+    match (vtable_ok && id == Some(block), loaded) {
+        (true, Some(0)) => BlockRecord::Unloaded { record: true },
+        (true, Some(_)) => BlockRecord::Loaded(info),
+        _ => BlockRecord::Unusable,
+    }
+}
+
+fn block_record(base: usize, owner: usize, block: u32) -> BlockRecord {
     // SAFETY: the checked entry; the live owner was validated by `map_owner` on this thread.
     let info = unsafe { std::mem::transmute::<usize, LookupArea>(base + AREA_INFO)(owner, &block) };
-    (info != 0
-        && mem::read::<usize>(info) == Some(base + BLOCK_INFO_VTABLE)
-        && mem::read::<u32>(info + BLOCK_INFO_ID) == Some(block)
-        && mem::read::<u8>(info + BLOCK_INFO_LOADED).is_some_and(|loaded| loaded != 0))
-    .then_some(info)
+    if info == 0 {
+        return BlockRecord::Unloaded { record: false };
+    }
+    classify_record(
+        info,
+        mem::read::<usize>(info) == Some(base + BLOCK_INFO_VTABLE),
+        mem::read::<u32>(info + BLOCK_INFO_ID),
+        mem::read::<u8>(info + BLOCK_INFO_LOADED),
+        block,
+    )
 }
 
 type BlockEvents = unsafe extern "system" fn(usize, usize);
@@ -144,15 +228,21 @@ fn start_entry(block: u32) -> usize {
 /// Stops every map's event scripts as the stock world teardown does (the boss fight scripts stop
 /// with them) and remembers the blocks for [`reload_block_events`].
 pub(in crate::respawn) fn unload_block_events(base: usize, world: usize) {
+    clear_notes();
     let (Some(emk), Some(owner)) = (emk_system(base), map_owner(base, world)) else {
         return;
     };
     // Eligibility refused a partial instance list on this frame, so every block is listed.
     let found = event_blocks(emk);
     let mut unloaded = 0;
+    let mut unmatched = (0, 0);
     for &block in found.ids() {
         // Without a record the block is not stopped: nothing needs restarting.
-        let Some(info) = block_info(base, owner, block) else {
+        let record = block_record(base, owner, block);
+        let BlockRecord::Loaded(info) = record else {
+            if unmatched.1 == 0 {
+                unmatched = (block, record.code());
+            }
             continue;
         };
         let Some(slot) = EVENT_BLOCKS.get(unloaded) else {
@@ -173,6 +263,10 @@ pub(in crate::respawn) fn unload_block_events(base: usize, world: usize) {
     {
         residual.store(after.ids().contains(&slot.load(Relaxed)), Relaxed);
     }
+    note(0, as_u32(found.ids().len()));
+    note(1, as_u32(unloaded));
+    note(2, unmatched.0);
+    note(3, unmatched.1);
     EVENT_WORLD.store(world, Relaxed);
     EVENT_BLOCK_COUNT.store(unloaded, Relaxed);
 }
@@ -210,20 +304,58 @@ impl EventReloadError {
     }
 }
 
-/// `saved` holds `(block, residual)`; `restart` returns false when the block has no usable record.
-/// Returns how many blocks stayed stopped.
+/// What became of the stopped blocks. `started` got their scripts back; `running` were started
+/// by the game meanwhile; `unloaded` left the world during the reset (the player respawned
+/// elsewhere) and need no restart; `stopped` have an unusable record and stay without scripts.
+/// Each `first_*` is the first such block (0 = none); `first_unloaded_why` is its
+/// [`BlockRecord::code`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::respawn) struct Restarted {
+    pub(in crate::respawn) started: u32,
+    pub(in crate::respawn) running: u32,
+    pub(in crate::respawn) first_running: u32,
+    pub(in crate::respawn) unloaded: u32,
+    pub(in crate::respawn) first_unloaded: u32,
+    pub(in crate::respawn) first_unloaded_why: u32,
+    pub(in crate::respawn) stopped: usize,
+    pub(in crate::respawn) first_stopped: u32,
+}
+
+/// `saved` holds `(block, residual)`; `restart` starts a block's scripts when its record is
+/// loaded and returns what it found.
 pub(in crate::respawn) fn restart_blocks(
     saved: impl IntoIterator<Item = (u32, bool)>,
     running: &[u32],
-    mut restart: impl FnMut(u32) -> bool,
-) -> usize {
-    let mut stopped = 0;
+    mut restart: impl FnMut(u32) -> BlockRecord,
+) -> Restarted {
+    let mut result = Restarted::default();
     for (block, residual) in saved {
-        if should_reload(block, running, residual) && !restart(block) {
-            stopped += 1;
+        if !should_reload(block, running, residual) {
+            if result.running == 0 {
+                result.first_running = block;
+            }
+            result.running += 1;
+            continue;
+        }
+        let record = restart(block);
+        match record {
+            BlockRecord::Loaded(_) => result.started += 1,
+            BlockRecord::Unloaded { .. } => {
+                if result.unloaded == 0 {
+                    result.first_unloaded = block;
+                    result.first_unloaded_why = record.code();
+                }
+                result.unloaded += 1;
+            }
+            BlockRecord::Unusable => {
+                if result.stopped == 0 {
+                    result.first_stopped = block;
+                }
+                result.stopped += 1;
+            }
         }
     }
-    stopped
+    result
 }
 
 /// Starts the remembered blocks' event scripts again as a stock block load does (events 50 and 0
@@ -254,15 +386,24 @@ pub(in crate::respawn) fn reload_block_events(base: usize) -> Result<(), EventRe
         .zip(&EVENT_BLOCK_RESIDUAL)
         .take(count)
         .map(|(block, residual)| (block.load(Relaxed), residual.load(Relaxed)));
-    let stopped = restart_blocks(saved, running.ids(), |block| {
-        let Some(info) = block_info(base, owner, block) else {
-            return false;
-        };
-        // SAFETY: entry bytes checked before arming; same arguments as the stock block load.
-        unsafe { std::mem::transmute::<usize, BlockEvents>(base + start_entry(block))(emk, info) };
-        true
+    let result = restart_blocks(saved, running.ids(), |block| {
+        let record = block_record(base, owner, block);
+        if let BlockRecord::Loaded(info) = record {
+            // SAFETY: entry bytes checked before arming; same arguments as the stock block load.
+            unsafe {
+                std::mem::transmute::<usize, BlockEvents>(base + start_entry(block))(emk, info)
+            };
+        }
+        record
     });
-    match stopped {
+    note(4, result.started);
+    note(5, result.running);
+    note(6, result.first_running);
+    EVENT_BLOCKS_UNLOADED.store(result.unloaded, Relaxed);
+    EVENT_BLOCK_UNLOADED.store(result.first_unloaded, Relaxed);
+    EVENT_BLOCK_UNLOADED_WHY.store(result.first_unloaded_why, Relaxed);
+    EVENT_BLOCK_STOPPED.store(result.first_stopped, Relaxed);
+    match result.stopped {
         0 => Ok(()),
         stopped => Err(EventReloadError::Unresolved { stopped }),
     }

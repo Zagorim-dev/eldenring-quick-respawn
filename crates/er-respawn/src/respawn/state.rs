@@ -236,6 +236,21 @@ pub struct Snapshot {
     pub last_talk_blocks: u32,
     /// Talk scripts in those blocks that took their first update.
     pub last_talk_scripts: u32,
+    /// Map blocks the last resident respawn found unloaded when it restarted the map scripts
+    /// (the respawn point is elsewhere); their scripts start when the game loads them again.
+    pub last_event_blocks_unloaded: u32,
+    /// The first of those blocks, and how it was found: 1 the block has no record, 2 its record
+    /// is not loaded.
+    pub last_event_block_unloaded: u32,
+    /// See [`Snapshot::last_event_block_unloaded`].
+    pub last_event_block_unloaded_why: u32,
+    /// The first map block the last script restart left stopped (its record is unusable); 0 =
+    /// none.
+    pub last_event_block_stopped: u32,
+    /// The last map script stop and restart: blocks with scripts, blocks stopped, the first
+    /// block not stopped and why (0 none, 1 no record, 2 record not loaded, 3 record unusable),
+    /// blocks started again, blocks found running already and the first of them.
+    pub last_event_restart: [u32; 7],
     /// Deaths whose death-timed cover was not started because they will fall back (their
     /// respawn point is not in the block of the death).
     pub early_cover_skips: u32,
@@ -313,6 +328,13 @@ pub fn snapshot() -> Snapshot {
         last_flag_reset: LAST_FLAG_RESET.load(Relaxed),
         last_talk_blocks: TALK_BLOCKS_RESTARTED.load(Relaxed),
         last_talk_scripts: TALK_SCRIPTS_RESTARTED.load(Relaxed),
+        last_event_blocks_unloaded: EVENT_BLOCKS_UNLOADED.load(Relaxed),
+        last_event_block_unloaded: EVENT_BLOCK_UNLOADED.load(Relaxed),
+        last_event_block_unloaded_why: EVENT_BLOCK_UNLOADED_WHY.load(Relaxed),
+        last_event_block_stopped: EVENT_BLOCK_STOPPED.load(Relaxed),
+        last_event_restart: std::array::from_fn(|i| {
+            EVENT_RESTART.get(i).map_or(0, |cell| cell.load(Relaxed))
+        }),
         early_cover_skips: EARLY_SKIPS.load(Relaxed),
         death_waits_cut: DEATH_WAITS_CUT.load(Relaxed),
         voice_cuts: VOICE_CUTS.load(Relaxed),

@@ -30,6 +30,15 @@ fn bloodstain_label(code: u32) -> &'static str {
     }
 }
 
+/// What the game holds for a map block, for the codes of [`Snapshot::last_event_restart`].
+fn record_label(code: u32) -> &'static str {
+    match code {
+        1 => "no record",
+        2 => "record not loaded",
+        _ => "record unusable",
+    }
+}
+
 /// The failed check and where the death and respawn were.
 fn decline_detail(detail: &Ineligible) -> String {
     let mut text = String::new();
@@ -130,6 +139,46 @@ pub(crate) fn events(previous: &Snapshot, current: &Snapshot) -> Vec<(LogLevel, 
                 current.completed, current.last_talk_blocks, current.last_talk_scripts,
             ),
         ));
+        let [
+            seen,
+            stopped,
+            unmatched,
+            why,
+            started,
+            running,
+            first_running,
+        ] = current.last_event_restart;
+        let mut scripts = format!(
+            "quick respawn #{}: map scripts restarted: {started} of {stopped} stopped block(s)",
+            current.completed,
+        );
+        if running != 0 {
+            scripts += &format!(
+                ", {running} started by the game meanwhile (first: block {first_running:#010x})"
+            );
+        }
+        if why != 0 {
+            scripts += &format!(
+                "; {} of {seen} block(s) with scripts not stopped (first: block \
+                 {unmatched:#010x}, {})",
+                seen.saturating_sub(stopped),
+                record_label(why),
+            );
+        }
+        out.push((LogLevel::Verbose, scripts));
+        if current.last_event_blocks_unloaded != 0 {
+            out.push((
+                LogLevel::Verbose,
+                format!(
+                    "quick respawn #{}: {} map block(s) left the world during the respawn (first: \
+                     block {:#010x}, {}); their scripts start when the game loads them again",
+                    current.completed,
+                    current.last_event_blocks_unloaded,
+                    current.last_event_block_unloaded,
+                    record_label(current.last_event_block_unloaded_why),
+                ),
+            ));
+        }
         if current.last_origin_mismatch {
             out.push((
                 LogLevel::Verbose,
@@ -192,6 +241,14 @@ fn failure_line(previous: &Snapshot, current: &Snapshot) -> String {
         current.failures,
         failure.describe()
     );
+    if failure.stage == FailStage::EventsNotRestarted as u32
+        && current.last_event_block_stopped != 0
+    {
+        line += &format!(
+            "; first block left stopped: {:#010x}",
+            current.last_event_block_stopped
+        );
+    }
     let skipped = current.failures - previous.failures - 1;
     if skipped != 0 {
         line += &format!("; {skipped} earlier failure(s) in the same 100 ms are not detailed");
@@ -504,6 +561,97 @@ mod tests {
             )
         );
         assert!(events(&stale, &stale).is_empty(), "once per respawn");
+    }
+
+    #[test]
+    fn the_map_script_line_names_only_what_happened() {
+        let before = Snapshot::default();
+        let script_line = |snapshot: &Snapshot| {
+            events(&before, snapshot)
+                .into_iter()
+                .map(|(_, line)| line)
+                .find(|line| line.contains("map scripts restarted"))
+                .unwrap()
+        };
+        let plain = Snapshot {
+            completed: 1,
+            last_event_restart: [3, 3, 0, 0, 3, 0, 0],
+            ..before
+        };
+        assert!(
+            script_line(&plain).ends_with("map scripts restarted: 3 of 3 stopped block(s)"),
+            "{}",
+            script_line(&plain)
+        );
+        let mixed = Snapshot {
+            last_event_restart: [5, 4, 0x2001_0000, 2, 3, 1, 0x3c2a_2400],
+            ..plain
+        };
+        let line = script_line(&mixed);
+        assert!(line.contains("3 of 4 stopped block(s)"), "{line}");
+        assert!(
+            line.contains("1 started by the game meanwhile (first: block 0x3c2a2400)"),
+            "{line}"
+        );
+        assert!(
+            line.ends_with(
+                "1 of 5 block(s) with scripts not stopped (first: block 0x20010000, record not \
+                 loaded)"
+            ),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn blocks_that_left_the_world_and_blocks_left_stopped_are_named_apart() {
+        let before = Snapshot::default();
+        let left = Snapshot {
+            completed: 1,
+            last_event_blocks_unloaded: 2,
+            last_event_block_unloaded: 0x2001_0000,
+            last_event_block_unloaded_why: 1,
+            ..before
+        };
+        let lines = events(&before, &left);
+        assert!(
+            lines.iter().any(|(level, line)| *level == LogLevel::Verbose
+                && line.contains("2 map block(s) left the world")
+                && line.contains("first: block 0x20010000, no record")),
+            "{lines:?}"
+        );
+        let completed = Snapshot {
+            completed: 1,
+            ..before
+        };
+        assert!(
+            events(&before, &completed)
+                .iter()
+                .all(|(_, line)| !line.contains("left the world"))
+        );
+        // A failed restart names the block left stopped, not one that left the world.
+        let failed = Snapshot {
+            failures: 1,
+            last_failure: er_respawn::Failure {
+                stage: FailStage::EventsNotRestarted as u32,
+                detail: 1,
+                ..er_respawn::Failure::default()
+            },
+            last_event_block_unloaded: 0x2001_0000,
+            last_event_block_unloaded_why: 2,
+            last_event_block_stopped: 0x3c2a_2500,
+            ..before
+        };
+        let line = failure_line(&before, &failed);
+        assert!(
+            line.contains("; first block left stopped: 0x3c2a2500"),
+            "{line}"
+        );
+        assert!(!line.contains("0x20010000"), "{line}");
+        let unreadable = Snapshot {
+            last_event_block_stopped: 0,
+            ..failed
+        };
+        assert!(!failure_line(&before, &unreadable).contains("left stopped:"));
     }
 
     #[test]

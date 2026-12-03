@@ -19,7 +19,8 @@ use super::*;
 
 pub(super) use self::deaths::{count_uncounted_death, note_deaths};
 pub(super) use self::events::{
-    EVENTS_UNREADABLE, emk_system, event_blocks, reload_block_events,
+    EVENT_BLOCK_STOPPED, EVENT_BLOCK_UNLOADED, EVENT_BLOCK_UNLOADED_WHY, EVENT_BLOCKS_UNLOADED,
+    EVENT_RESTART, EVENTS_UNREADABLE, emk_system, event_blocks, reload_block_events,
     reload_block_events_on_failure, same_live_world, unload_block_events,
 };
 pub(super) use self::fall::reset_fall_state;
@@ -46,8 +47,8 @@ pub(super) use self::talk_scripts::{
 pub(super) use self::{
     deaths::death_uncounted,
     events::{
-        EventReloadError, collect_event_blocks, push_block, restart_blocks, should_reload,
-        spans_blocks,
+        BlockRecord, EventReloadError, Restarted, classify_record, collect_event_blocks,
+        push_block, restart_blocks, should_reload, spans_blocks,
     },
     hud::{boss_slot_address, hp_bar_shown},
     music::bgm_playing,
