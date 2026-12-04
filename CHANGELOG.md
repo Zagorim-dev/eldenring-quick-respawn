@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The mod also works with EldenModLoader: see "With EldenModLoader" in the README.
+
 ## 0.2.1-beta
 
 - `quick_respawn = true` and `false` work again, as `enabled` and `disabled`. A misspelt value

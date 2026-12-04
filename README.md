@@ -6,13 +6,15 @@ the loading screens that remain shorter.
 
 ![The same death side by side: the game's own respawn and Quick Respawn](assets/demo.gif)
 
-It is a native DLL for [me3](https://github.com/garyttierney/me3), for Elden Ring **1.17.2**
-(`eldenring.exe` version 2.7.2.0). It switches itself off on any other version.
+It is a native DLL for Elden Ring **1.17.2** (`eldenring.exe` version 2.7.2.0), loaded with
+[me3](https://github.com/garyttierney/me3) or
+[EldenModLoader](https://github.com/techiew/EldenRingModLoader). It switches itself off on any
+other version.
 
 **[Download the latest release](https://github.com/Zagorim-dev/eldenring-quick-respawn/releases/latest)**
 
-> **Offline only.** The mod loads through me3, which runs the game without Easy Anti-Cheat; with
-> Easy Anti-Cheat on, the game does not start with it.
+> **Offline only.** me3 runs the game without Easy Anti-Cheat. EldenModLoader does not: turn Easy
+> Anti-Cheat off yourself before you start the game with it.
 
 This is a beta: see [Known issues](#known-issues) and [Reporting a problem](#reporting-a-problem).
 
@@ -24,6 +26,11 @@ Seamless Co-op is one of them.
 
 ## Install
 
+Use one of the two loaders, not both. me3 is the recommended one: it also turns off the game's
+own tamper protection, which EldenModLoader leaves on.
+
+### With me3
+
 1. Install [me3](https://github.com/garyttierney/me3).
 2. Download the
    [latest release](https://github.com/Zagorim-dev/eldenring-quick-respawn/releases/latest) and
@@ -31,10 +38,24 @@ Seamless Co-op is one of them.
 3. With Steam running, open `quick-respawn.me3` (double-click it), or run
    `me3 launch --game eldenring --profile quick-respawn.me3` from that folder.
 
-To update, close the game and replace the files with those of the new zip. Your
+### With EldenModLoader
+
+1. Install [EldenModLoader](https://github.com/techiew/EldenRingModLoader) in the game's `Game`
+   folder (the one with `eldenring.exe`).
+2. Download the
+   [latest release](https://github.com/Zagorim-dev/eldenring-quick-respawn/releases/latest) and
+   copy only `quick_respawn.dll` into `Game\mods`, not into a subfolder.
+3. Start the game with Easy Anti-Cheat off.
+
+The settings file and the log appear in `Game\mods`, next to the DLL.
+
+### Update or uninstall
+
+To update, close the game and replace the files you installed with those of the new zip. Your
 `quick_respawn.ini` is kept; the [changelog](CHANGELOG.md) says what changed.
 
-To uninstall, close the game and delete the folder.
+To uninstall, close the game and delete the folder you unzipped. With EldenModLoader, delete the
+`quick_respawn` files in `Game\mods` instead.
 
 ## What to expect
 
@@ -94,7 +115,7 @@ Open an issue with:
 - `quick_respawn.log` (and `quick_respawn.prev.log` if the problem was in the previous session);
 - your `quick_respawn.ini`;
 - where you died (the boss or the area) and what you saw;
-- the other mods you run, if any.
+- the mod loader you use, and the other mods you run, if any.
 
 Leave `log_level = verbose` (the default) so the log has the reason for every respawn.
 
@@ -121,7 +142,9 @@ normal respawn. Every game function it calls is checked byte for byte before the
 
 ## Credits
 
-- [me3](https://github.com/garyttierney/me3), the mod loader this DLL runs under.
+- [me3](https://github.com/garyttierney/me3) and
+  [EldenModLoader](https://github.com/techiew/EldenRingModLoader), the mod loaders this DLL runs
+  under.
 - The [`from-singleton`](https://crates.io/crates/from-singleton),
   [`pelite`](https://crates.io/crates/pelite) and [`windows`](https://crates.io/crates/windows)
   crates.
