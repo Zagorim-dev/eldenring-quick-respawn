@@ -1,12 +1,43 @@
-QUICK RESPAWN: ADVANCED SETTINGS
-================================
+QUICK RESPAWN: ALL SETTINGS
+===========================
 
-All of these are optional. To use one, add a line such as
+Edit quick_respawn.ini and save. Changes apply about two seconds later, without restarting
+the game.
+
+
+MAIN SETTINGS
+-------------
+
+These are already in quick_respawn.ini.
+
+quick_respawn = disabled, boss_only or enabled (default: boss_only)
+    Which deaths skip the loading screen: none, only those in a boss fight, or any death
+    close to where you respawn.
+
+respawn_effect = black, grace, grace_veil, gold_fog or grey_fog (default: black)
+    What hides the world reset: a plain fade, a grace light, the same light over your death
+    scene, or a fog wall.
+
+respawn_speed = safe, fast or instant (default: fast)
+    How quickly you are back up. safe keeps the game's own death timing.
+
+respawn_at_gate = true or false (default: false)
+    After a boss death, respawn in front of the fog gate.
+
+kill_key = F1 to F24, or off (default: off)
+    A key that kills your character, for practice.
+
+faster_loading_screens = true or false (default: true)
+    Shortens the loading screens that remain.
+
+log_level = verbose, normal, error or off (default: verbose)
+    How much quick_respawn.log records.
+
+The settings below are optional and not in the file. To use one, add a line such as
 
     death_speed = 3
 
-anywhere in quick_respawn.ini and save. Changes apply about two seconds later, without
-restarting the game.
+anywhere in it.
 
 
 RESPAWN

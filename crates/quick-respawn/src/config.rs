@@ -1046,24 +1046,25 @@ mod tests {
         );
     }
 
+    const MAIN_KEYS: [&str; 7] = [
+        "quick_respawn",
+        "kill_key",
+        "respawn_effect",
+        "respawn_speed",
+        "respawn_at_gate",
+        "faster_loading_screens",
+        "log_level",
+    ];
+
     #[test]
     fn the_default_file_lists_only_the_main_settings() {
-        let main = [
-            "quick_respawn",
-            "kill_key",
-            "respawn_effect",
-            "respawn_speed",
-            "respawn_at_gate",
-            "faster_loading_screens",
-            "log_level",
-        ];
         let written: Vec<&str> = default_file()
             .lines()
             .map(|line| line.split('#').next().unwrap_or("").trim())
             .filter(|line| !line.is_empty())
             .filter_map(|line| line.split_once('=').map(|(key, _)| key.trim()))
             .collect();
-        assert_eq!(written, main);
+        assert_eq!(written, MAIN_KEYS);
         assert!(default_file().contains("respawn_speed = fast"));
         for speed in Speed::ALL {
             assert!(
@@ -1099,10 +1100,10 @@ mod tests {
     }
 
     #[test]
-    fn every_advanced_setting_is_documented_and_read() {
+    fn every_setting_is_documented_and_read() {
         let doc = include_str!("../../../ADVANCED-SETTINGS.md");
         let text = include_str!("../../../packaging/ADVANCED-SETTINGS.txt");
-        for key in PRESET_KEYS.iter().chain(&[
+        for key in MAIN_KEYS.iter().chain(&PRESET_KEYS).chain(&[
             "fade_in_timeout_ms",
             "choice_without_blackout",
             "disable_after_crash",
