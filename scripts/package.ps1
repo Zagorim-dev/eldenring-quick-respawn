@@ -36,7 +36,9 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -Force (Join-Path $release 'quick_respawn.dll') $out
 Copy-Item -Force "$root/packaging/quick-respawn.me3" $out
-Copy-Item -Force "$root/README.md", "$root/ADVANCED-SETTINGS.md", "$root/CHANGELOG.md" $out
+# Players get plain text versions of the two Markdown documents.
+Copy-Item -Force "$root/packaging/README.txt", "$root/packaging/ADVANCED-SETTINGS.txt" $out
+Copy-Item -Force "$root/CHANGELOG.md" $out
 Copy-Item -Force "$root/LICENSE-MIT", "$root/LICENSE-APACHE" $out
 Set-Content -Path (Join-Path $dist 'release-notes.md') -Value $notes.Trim()
 

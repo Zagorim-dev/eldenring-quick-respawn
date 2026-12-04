@@ -1,0 +1,80 @@
+QUICK RESPAWN: ADVANCED SETTINGS
+================================
+
+All of these are optional. To use one, add a line such as
+
+    death_speed = 3
+
+anywhere in quick_respawn.ini and save. Changes apply about two seconds later, without
+restarting the game.
+
+
+RESPAWN
+-------
+
+respawn_speed already sets these. A line you add replaces its value.
+
+death_speed = 1 to 8
+    Speed of your death animation. 1 is normal.
+    (safe: 1, fast: 2, instant: 8)
+
+you_died_seconds = 0 to 10, or game
+    Seconds from "YOU DIED" appearing to the respawn. game keeps the normal timing.
+    (safe: game, fast: 2, instant: 0)
+
+fast_cover = true or false
+    Keeps the screen covered for as short a time as possible.
+    (safe: false, fast: true, instant: true)
+
+fast_uncover = true or false
+    Shows the world without waiting for the scenery to finish fading in.
+    (safe: false, fast: false, instant: true)
+
+stand_up_speed = 1 to 20
+    Speed of the stand-up animation. 1 is normal.
+    (safe: 1, fast: 2, instant: 20)
+
+boss_voice_lines = wait, play_on or cut
+    A boss's line when you die: wait for it to end, let it play during the respawn, or
+    silence it.
+    (safe: wait, fast: play_on, instant: cut)
+
+fog_in_seconds = 0 to 0.8
+    Time the fog takes to close in (gold_fog and grey_fog only).
+    (safe: 0.55, fast: 0.15, instant: 0.15)
+
+fog_out_seconds = 0 to 2
+    Time the fog takes to clear (gold_fog and grey_fog only).
+    (safe: 0.9, fast: 0.9, instant: 0.15)
+
+A faster death or a shorter "YOU DIED" also leaves less time for a boss that dies just after
+you to count as defeated.
+
+
+LOADING SCREENS
+---------------
+
+faster_loading_screens turns these three on or off together.
+
+fast_loading = true or false
+    Removes the 60 fps cap while the screen is black.
+
+parallel_loading_setup = true or false
+    Sets up the map faster.
+
+fast_weather_transitions = true or false
+    Finishes weather changes at once while the screen is black.
+
+
+OTHER
+-----
+
+choice_without_blackout = true or false (default: true)
+    Shows the Stake of Marika / grace choice without fading to black first.
+
+disable_after_crash = true or false (default: true)
+    Keeps quick respawn off for one launch if the game crashed during a respawn.
+
+fade_in_timeout_ms = 0 to 4500 (default: 3000)
+    Longest wait, in milliseconds, for you to stand up and the camera to settle. Rarely
+    needs changing.

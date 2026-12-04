@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The mod also works with EldenModLoader: see "With EldenModLoader" in the README.
+- The README and the advanced settings in the zip are plain text files, and the advanced settings
+  are much shorter.
 
 ## 0.2.1-beta
 

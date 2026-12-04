@@ -89,8 +89,7 @@ game only counts that kill while your death is still playing. `fast` and `instan
 window, so pick `safe` if you rely on it.
 
 Every timing behind these presets, the fog and fade durations and the individual loading-screen
-options can be set one by one: see [ADVANCED-SETTINGS.md](ADVANCED-SETTINGS.md), which also
-covers the log and the safety checks.
+options can be set one by one: see [ADVANCED-SETTINGS.md](ADVANCED-SETTINGS.md).
 
 ## Known issues
 

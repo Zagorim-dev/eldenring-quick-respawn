@@ -1101,12 +1101,17 @@ mod tests {
     #[test]
     fn every_advanced_setting_is_documented_and_read() {
         let doc = include_str!("../../../ADVANCED-SETTINGS.md");
+        let text = include_str!("../../../packaging/ADVANCED-SETTINGS.txt");
         for key in PRESET_KEYS.iter().chain(&[
             "fade_in_timeout_ms",
             "choice_without_blackout",
             "disable_after_crash",
         ]) {
             assert!(doc.contains(&format!("| `{key}` |")), "{key} documented");
+            assert!(
+                text.contains(&format!("\n{key} = ")),
+                "{key} in the zip's text"
+            );
             let (_, notes) = parse(&format!("{key} = ?\n"));
             assert!(
                 notes.iter().all(|note| !note.contains("unknown setting")),
