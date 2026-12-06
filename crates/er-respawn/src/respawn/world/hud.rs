@@ -25,6 +25,17 @@ pub(in crate::respawn) fn boss_bar_active(base: usize) -> bool {
     })
 }
 
+/// The field-instance handles the boss bars name, `u64::MAX` for an empty or unreadable bar.
+pub(in crate::respawn) fn boss_bar_handles(base: usize) -> [u64; BOSS_SLOT_COUNT] {
+    let mut handles = [u64::MAX; BOSS_SLOT_COUNT];
+    if let Some(fe_man) = fe_man(base) {
+        for (index, handle) in handles.iter_mut().enumerate() {
+            *handle = mem::read::<u64>(boss_slot_address(fe_man, index)).unwrap_or(u64::MAX);
+        }
+    }
+    handles
+}
+
 /// Storage for one `CS::SceneObjProxy` the game constructs (8-byte aligned).
 #[repr(C, align(8))]
 struct ProxySlot([u8; SCENE_OBJ_PROXY_SIZE]);

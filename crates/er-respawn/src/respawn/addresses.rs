@@ -28,6 +28,15 @@ pub(super) const CHR_BY_HANDLE: usize = 0x508cd0;
 pub(super) const CHR_BY_HANDLE_ENTRY: [u8; 8] = [0x48, 0x83, 0xec, 0x28, 0xe8, 0x17, 0xff, 0xff];
 /// `ChrIns` home position (f32 x 4, w = 1): its map-data position in the current world frame.
 pub(super) const CHR_HOME_POSITION: usize = 0x90;
+/// `ChrIns` NpcParam row id (u32).
+pub(super) const CHR_NPC_PARAM: usize = 0x60;
+/// The world reset's respawn check `(chr) -> bool` (full eax): whether a character the reset
+/// keeps is rebuilt fresh by the next block setup. False when its NpcParam disables respawn: the
+/// character then keeps its HP, effects and AI state. Hooked.
+pub(super) const RESPAWN_CHECK: usize = 0x3f39b0;
+pub(super) const RESPAWN_CHECK_ENTRY: [u8; 8] = [0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x01, 0xff];
+/// Bytes of [`RESPAWN_CHECK`]'s entry that are whole relocatable instructions (`sub`, `mov`).
+pub(super) const RESPAWN_CHECK_STEAL: usize = 7;
 /// Full recovery of a `PlayerIns` (HP, FP, status).
 pub(super) const FULL_RECOVERY: usize = 0x65a7c0;
 pub(super) const FULL_RECOVERY_ENTRY: [u8; 8] = [0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83];

@@ -375,6 +375,20 @@ fn boss_slots_follow_the_verified_layout() {
 }
 
 #[test]
+fn only_a_noted_boss_is_rebuilt() {
+    let noted = [0, 0x7ff4_b203_b290, 0x7ff4_b100_0000];
+    assert_eq!(noted_slot(&noted, 0x7ff4_b203_b290), Some(1));
+    assert_eq!(noted_slot(&noted, 0x7ff4_b100_0000), Some(2));
+    assert_eq!(
+        noted_slot(&noted, 0x7ff4_b203_b2a0),
+        None,
+        "another character"
+    );
+    assert_eq!(noted_slot(&noted, 0), None, "an empty bar is no character");
+    assert_eq!(noted_slot(&[0; 3], 0), None);
+}
+
+#[test]
 fn event_blocks_are_distinct_and_skip_common_events() {
     let mut blocks = [0; EVENT_BLOCKS_MAX];
     let mut count = 0;

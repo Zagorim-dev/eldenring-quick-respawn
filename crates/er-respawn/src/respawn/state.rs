@@ -46,6 +46,8 @@ const _: () = {
 /// Trampolines to the original death update and save / load request service.
 pub(super) static ORIGINAL_DEATH_UPDATE: AtomicUsize = AtomicUsize::new(0);
 pub(super) static ORIGINAL_SAVE_SERVICE: AtomicUsize = AtomicUsize::new(0);
+/// Trampoline to the original respawn check; 0 while the boss rebuild is unavailable.
+pub(super) static ORIGINAL_RESPAWN_CHECK: AtomicUsize = AtomicUsize::new(0);
 /// The respawn's state, stored in [`STATUS`] (codes are stable: failure logs show them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -146,6 +148,8 @@ pub(super) static LAST_SENT_HOME: AtomicU32 = AtomicU32::new(0);
 pub(super) static LAST_HELPERS_LEFT: AtomicU32 = AtomicU32::new(0);
 pub(super) static LAST_INVADERS_LEFT: AtomicU32 = AtomicU32::new(0);
 pub(super) static LAST_FLAG_RESET: AtomicU32 = AtomicU32::new(0);
+pub(super) static LAST_BOSSES_NOTED: AtomicU32 = AtomicU32::new(0);
+pub(super) static LAST_BOSSES_REBUILT: AtomicU32 = AtomicU32::new(0);
 /// Session counters, see the [`Snapshot`] fields. `EARLY_SKIPS`: deaths whose death-timed cover
 /// was not started because their respawn point is not in the block of the death.
 pub(super) static EARLY_SKIPS: AtomicU32 = AtomicU32::new(0);
@@ -232,6 +236,11 @@ pub struct Snapshot {
     /// Temporary event flags at the last resident respawn: 0 not run, 1 cleared, 2 skipped by
     /// the game's own guard, 3 the flag manager was unavailable.
     pub last_flag_reset: u32,
+    /// Living characters on the boss bars when the last resident respawn reset the world.
+    pub last_bosses_noted: u32,
+    /// Those of them the reset rebuilt only because the respawn asked it to (their NpcParam
+    /// disables respawn).
+    pub last_bosses_rebuilt: u32,
     /// Map blocks whose talk scripts (NPCs, buddy stones, ...) the last resident respawn restarted.
     pub last_talk_blocks: u32,
     /// Talk scripts in those blocks that took their first update.
@@ -326,6 +335,8 @@ pub fn snapshot() -> Snapshot {
         last_invaders_left: LAST_INVADERS_LEFT.load(Relaxed),
         last_sent_home: LAST_SENT_HOME.load(Relaxed),
         last_flag_reset: LAST_FLAG_RESET.load(Relaxed),
+        last_bosses_noted: LAST_BOSSES_NOTED.load(Relaxed),
+        last_bosses_rebuilt: LAST_BOSSES_REBUILT.load(Relaxed),
         last_talk_blocks: TALK_BLOCKS_RESTARTED.load(Relaxed),
         last_talk_scripts: TALK_SCRIPTS_RESTARTED.load(Relaxed),
         last_event_blocks_unloaded: EVENT_BLOCKS_UNLOADED.load(Relaxed),

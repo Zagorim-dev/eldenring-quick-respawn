@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed an issue where certain boss effects weren't fully reset after a quick respawn.
+
 ## 0.2.2-beta
 
 - The mod also works with EldenModLoader: see "With EldenModLoader" in the README.

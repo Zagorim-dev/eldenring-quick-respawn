@@ -378,8 +378,8 @@ static F_COVERING: AtomicBool = AtomicBool::new(false);
 static F_CHOICE: AtomicBool = AtomicBool::new(false);
 static F_GATE: AtomicU32 = AtomicU32::new(0);
 
-/// Records a failure at `stage` with the current transaction state. Atomic stores only: any
-/// thread, no logging.
+/// Records a failure at `stage` with the current transaction state and ends the boss rebuild.
+/// Atomic stores only: any thread, no logging.
 pub(super) fn record_failure(stage: FailStage, detail: u32) {
     record_failure_at(stage, detail, Ineligible::default());
 }
@@ -406,6 +406,8 @@ pub(super) fn record_failure_at(stage: FailStage, detail: u32, located: Ineligib
     F_CHOICE.store(CHOICE_HELPER.load(Relaxed) != 0, Relaxed);
     F_GATE.store(GATE_DECISION.load(Relaxed), Relaxed);
     FAILURES.fetch_add(1, Release);
+    // The death goes to the game's own respawn, whose map load rebuilds every character.
+    forget_bosses();
 }
 
 pub(super) fn failures() -> u64 {

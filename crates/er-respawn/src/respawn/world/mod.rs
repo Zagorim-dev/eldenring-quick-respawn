@@ -1,10 +1,11 @@
 //! What a stock map reload would reset and the resident revive must reset itself: HUD, talk and
-//! talk scripts, map event scripts and their temporary flags, battle music, fall state, the
-//! bloodstain and the death count. Main thread only unless noted.
+//! talk scripts, map event scripts and their temporary flags, battle music, fall state, bosses,
+//! the bloodstain and the death count. Main thread only unless noted.
 //!
 //! Items the rest of `respawn` uses are `pub(in crate::respawn)` here (`pub(super)` would mean
 //! `world` only) and re-exported by name below.
 
+mod bosses;
 mod deaths;
 mod events;
 mod fall;
@@ -17,6 +18,9 @@ mod talk_scripts;
 
 use super::*;
 
+pub(super) use self::bosses::{
+    bosses_noted, bosses_rebuilt, forget_bosses, note_bosses, respawn_check_hook,
+};
 pub(super) use self::deaths::{count_uncounted_death, note_deaths};
 pub(super) use self::events::{
     EVENT_BLOCK_STOPPED, EVENT_BLOCK_UNLOADED, EVENT_BLOCK_UNLOADED_WHY, EVENT_BLOCKS_UNLOADED,
@@ -26,7 +30,7 @@ pub(super) use self::events::{
 pub(super) use self::fall::reset_fall_state;
 pub(super) use self::flags::{FLAG_RESET, reset_temporary_flags};
 pub(super) use self::hud::{
-    banner_close_due, boss_bar_active, clear_boss_bars, close_banner, hide_hp_bar,
+    banner_close_due, boss_bar_active, boss_bar_handles, clear_boss_bars, close_banner, hide_hp_bar,
 };
 pub(super) use self::music::{
     RETRY_DIALOG_SOUND_PENDING, boss_music_stopped, clear_retry_dialog_sound, stop_boss_music,
@@ -45,6 +49,7 @@ pub(super) use self::talk_scripts::{
 /// Pure decisions, for `respawn/tests.rs`.
 #[cfg(test)]
 pub(super) use self::{
+    bosses::noted_slot,
     deaths::death_uncounted,
     events::{
         BlockRecord, EventReloadError, Restarted, classify_record, collect_event_blocks,

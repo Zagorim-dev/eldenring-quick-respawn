@@ -630,6 +630,8 @@ pub(super) fn tick_completion(base: usize, status: Status) {
             LAST_INVADERS_LEFT.store(NPC_INVADERS_LEFT.load(Relaxed), Relaxed);
             LAST_SENT_HOME.store(NPC_SENT_HOME.load(Relaxed), Relaxed);
             LAST_FLAG_RESET.store(FLAG_RESET.load(Relaxed), Relaxed);
+            LAST_BOSSES_NOTED.store(bosses_noted(), Relaxed);
+            LAST_BOSSES_REBUILT.store(bosses_rebuilt(), Relaxed);
             COMPLETED.fetch_add(1, Relaxed);
         }
         (Status::Revived, REVIVE_FAILED) => {
@@ -730,6 +732,8 @@ pub(super) fn revive_in_place(base: usize, expected_status: Status) {
     if CUT_VOICE_LINES.load(Relaxed) && cut_playing_talk(base) {
         VOICE_CUTS.fetch_add(1, Relaxed);
     }
+    // Read while the bars still name the fight's bosses: the reset's block setup asks about them.
+    note_bosses(base, world);
     type Reset = unsafe extern "system" fn();
     // SAFETY: entry bytes were checked before arming, and this is the main game thread inside the
     // death update with live singleton and player references.
@@ -812,4 +816,5 @@ pub(super) fn reset_transaction() {
     NPC_HELPERS_LEFT.store(0, Relaxed);
     NPC_INVADERS_LEFT.store(0, Relaxed);
     NPC_SENT_HOME.store(0, Relaxed);
+    forget_bosses();
 }

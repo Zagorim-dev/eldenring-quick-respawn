@@ -132,6 +132,16 @@ pub(crate) fn events(previous: &Snapshot, current: &Snapshot) -> Vec<(LogLevel, 
                 ),
             ));
         }
+        if current.last_bosses_noted != 0 {
+            out.push((
+                LogLevel::Verbose,
+                format!(
+                    "quick respawn #{}: bosses on the health bars: {}, rebuilt fresh in place of \
+                     being kept: {}",
+                    current.completed, current.last_bosses_noted, current.last_bosses_rebuilt,
+                ),
+            ));
+        }
         out.push((
             LogLevel::Verbose,
             format!(

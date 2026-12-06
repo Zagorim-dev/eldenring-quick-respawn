@@ -111,6 +111,24 @@ fn install() -> Result<(), String> {
             "quick respawn: installed save service hook at exe+{SAVE_SERVICE:#x}"
         ));
     }
+    if ORIGINAL_RESPAWN_CHECK.load(Relaxed) == 0 {
+        // Optional: without it, some bosses keep their fight state after a respawn.
+        match detour::install(
+            RESPAWN_CHECK,
+            RESPAWN_CHECK_ENTRY,
+            RESPAWN_CHECK_STEAL,
+            respawn_check_hook as *const () as usize,
+            &ORIGINAL_RESPAWN_CHECK,
+        ) {
+            Ok(_) => log::note(&format!(
+                "quick respawn: installed respawn check hook at exe+{RESPAWN_CHECK:#x}"
+            )),
+            Err(error) => log::note(&format!(
+                "quick respawn: boss reset unavailable ({error}); some bosses keep their buffs \
+                 and phase after a respawn"
+            )),
+        }
+    }
     Ok(())
 }
 
