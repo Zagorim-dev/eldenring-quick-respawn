@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3-beta
 
 - Fixed an issue where certain boss effects weren't fully reset after a quick respawn.
 
