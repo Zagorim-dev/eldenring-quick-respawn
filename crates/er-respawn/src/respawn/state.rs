@@ -260,6 +260,9 @@ pub struct Snapshot {
     /// block not stopped and why (0 none, 1 no record, 2 record not loaded, 3 record unusable),
     /// blocks started again, blocks found running already and the first of them.
     pub last_event_restart: [u32; 7],
+    /// Map collision parts of the blocks that restart seen, and those switched back to their
+    /// map-data state.
+    pub last_collision_reset: [u32; 2],
     /// Deaths whose death-timed cover was not started because they will fall back (their
     /// respawn point is not in the block of the death).
     pub early_cover_skips: u32,
@@ -345,6 +348,9 @@ pub fn snapshot() -> Snapshot {
         last_event_block_stopped: EVENT_BLOCK_STOPPED.load(Relaxed),
         last_event_restart: std::array::from_fn(|i| {
             EVENT_RESTART.get(i).map_or(0, |cell| cell.load(Relaxed))
+        }),
+        last_collision_reset: std::array::from_fn(|i| {
+            COLLISION_RESET.get(i).map_or(0, |cell| cell.load(Relaxed))
         }),
         early_cover_skips: EARLY_SKIPS.load(Relaxed),
         death_waits_cut: DEATH_WAITS_CUT.load(Relaxed),

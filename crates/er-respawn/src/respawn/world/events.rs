@@ -138,6 +138,7 @@ fn clear_notes() {
     ] {
         cell.store(0, Relaxed);
     }
+    super::collision::clear_collision_notes();
 }
 
 fn as_u32(value: usize) -> u32 {
@@ -389,6 +390,8 @@ pub(in crate::respawn) fn reload_block_events(base: usize) -> Result<(), EventRe
     let result = restart_blocks(saved, running.ids(), |block| {
         let record = block_record(base, owner, block);
         if let BlockRecord::Loaded(info) = record {
+            // Before its scripts start: their first events switch parts from the load state.
+            super::collision::reset_collision_before_restart(base, block);
             // SAFETY: entry bytes checked before arming; same arguments as the stock block load.
             unsafe {
                 std::mem::transmute::<usize, BlockEvents>(base + start_entry(block))(emk, info)

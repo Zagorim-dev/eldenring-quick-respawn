@@ -1,11 +1,12 @@
 //! What a stock map reload would reset and the resident revive must reset itself: HUD, talk and
-//! talk scripts, map event scripts and their temporary flags, battle music, fall state, bosses,
-//! the bloodstain and the death count. Main thread only unless noted.
+//! talk scripts, map event scripts and their temporary flags, map collision, battle music, fall
+//! state, bosses, the bloodstain and the death count. Main thread only unless noted.
 //!
 //! Items the rest of `respawn` uses are `pub(in crate::respawn)` here (`pub(super)` would mean
 //! `world` only) and re-exported by name below.
 
 mod bosses;
+mod collision;
 mod deaths;
 mod events;
 mod fall;
@@ -21,6 +22,7 @@ use super::*;
 pub(super) use self::bosses::{
     bosses_noted, bosses_rebuilt, forget_bosses, note_bosses, respawn_check_hook,
 };
+pub(super) use self::collision::COLLISION_RESET;
 pub(super) use self::deaths::{count_uncounted_death, note_deaths};
 pub(super) use self::events::{
     EVENT_BLOCK_STOPPED, EVENT_BLOCK_UNLOADED, EVENT_BLOCK_UNLOADED_WHY, EVENT_BLOCKS_UNLOADED,
@@ -50,6 +52,7 @@ pub(super) use self::talk_scripts::{
 #[cfg(test)]
 pub(super) use self::{
     bosses::noted_slot,
+    collision::{part_block, reset_state, wanted_at_load},
     deaths::death_uncounted,
     events::{
         BlockRecord, EventReloadError, Restarted, classify_record, collect_event_blocks,

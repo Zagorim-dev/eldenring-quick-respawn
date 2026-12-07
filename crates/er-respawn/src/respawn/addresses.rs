@@ -360,6 +360,45 @@ pub(super) const BLOCK_INFO_LOADED: usize = 0xb8;
 /// Distinct event blocks the respawn handles; a death with more is left to the game.
 pub(super) const EVENT_BLOCKS_MAX: usize = 128;
 
+// ---- Map collision ----
+
+/// Map collision parts (`CS::HitIns`), reached from the owner singleton: area entries through the
+/// pointer list at +0x150e0 (count +0x151f0), each area's block groups (+0x28, count +0x20, stride
+/// 0x1b8) and each group's parts (+0x60, count +0x5c, stride 0x368). A part's id is its block id
+/// << 32 | part id. Each frame the game adds or removes a part's collision to match its wanted
+/// bit; event commands set that bit, and a map load builds it from the part's map data.
+pub(super) const HIT_OWNER_SLOT: usize = 0x3d71170;
+pub(super) const HIT_OWNER_VTABLE: usize = 0x2a91af0;
+pub(super) const HIT_AREAS: usize = 0x150e0;
+pub(super) const HIT_AREA_COUNT: usize = 0x151f0;
+pub(super) const HIT_AREA_VTABLE: usize = 0x2a914a8;
+pub(super) const HIT_AREA_NUMBER: usize = 0x10;
+pub(super) const HIT_AREA_GROUPS: usize = 0x28;
+pub(super) const HIT_AREA_GROUP_COUNT: usize = 0x20;
+pub(super) const HIT_GROUP_STRIDE: usize = 0x1b8;
+pub(super) const HIT_GROUP_PARTS: usize = 0x60;
+pub(super) const HIT_GROUP_PART_COUNT: usize = 0x5c;
+pub(super) const HIT_PART_STRIDE: usize = 0x368;
+pub(super) const HIT_PART_VTABLE: usize = 0x2a90d78;
+pub(super) const HIT_PART_ID: usize = 8;
+/// Map data of a part: the map (+0x70) and the part's index among its collision parts (i16
+/// +0x80); the map lists those parts at +0x6f0 (count +0x6e8), each with its hit data at +0x68.
+pub(super) const HIT_PART_MAP: usize = 0x70;
+pub(super) const HIT_PART_INDEX: usize = 0x80;
+pub(super) const MAP_HIT_PARTS: usize = 0x6f0;
+pub(super) const MAP_HIT_PART_COUNT: usize = 0x6e8;
+pub(super) const MAP_PART_HIT_DATA: usize = 0x68;
+/// Hit data making a part start without collision: filter id 0x18 (first byte), or +0x26 == 1.
+pub(super) const HIT_DATA_DISABLE: usize = 0x26;
+pub(super) const HIT_FILTER_NO_COLLISION: u8 = 0x18;
+/// Part state byte: bit 1 = collision wanted.
+pub(super) const HIT_PART_STATE: usize = 0x310;
+pub(super) const HIT_STATE_WANTED: u8 = 2;
+/// Bounds on the counts read from the game.
+pub(super) const HIT_AREAS_MAX: usize = 64;
+pub(super) const HIT_GROUPS_MAX: usize = 256;
+pub(super) const HIT_PARTS_MAX: usize = 16_384;
+
 // ---- Fall state ----
 
 /// ChrIns+0x1c7 bit 7: no gravity while faded out. A fall death sets it; when the fade reaches 0,

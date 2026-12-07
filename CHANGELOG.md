@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4-beta
+
+- Fixed bosses that change their arena mid-fight (such as Morgott's second phase) falling through
+  the floor and dying after a quick respawn. Map collision is now put back as a reload would, if needed.
+
 ## 0.2.3-beta
 
 - Fixed an issue where certain boss effects weren't fully reset after a quick respawn.

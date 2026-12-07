@@ -533,6 +533,31 @@ fn reload_counts_the_blocks_it_could_not_restart() {
 }
 
 #[test]
+fn a_collision_part_belongs_to_the_block_in_its_high_word() {
+    assert_eq!(part_block(0x0b00_0000_0020_00a1), 0x0b00_0000);
+    assert_eq!(part_block(0x3c2a_2500_0000_1234), 0x3c2a_2500);
+    assert_eq!(part_block(0), 0);
+}
+
+#[test]
+fn a_part_loads_with_collision_unless_its_map_data_turns_it_off() {
+    assert!(wanted_at_load(0, 0));
+    assert!(wanted_at_load(0x17, 2));
+    assert!(!wanted_at_load(HIT_FILTER_NO_COLLISION, 0));
+    assert!(!wanted_at_load(0, 1));
+}
+
+#[test]
+fn only_the_wanted_bit_changes_and_only_when_it_differs() {
+    // A floor a script switched off: wanted again, the other bits kept.
+    assert_eq!(reset_state(0x54, true), Some(0x56));
+    // A part a script switched on that loads without collision.
+    assert_eq!(reset_state(0x77, false), Some(0x75));
+    assert_eq!(reset_state(0x77, true), None);
+    assert_eq!(reset_state(0x54, false), None);
+}
+
+#[test]
 fn only_open_world_tiles_larger_than_a_block_use_the_tile_script_pair() {
     assert!(spans_blocks(0x3c0a_0802));
     assert!(spans_blocks(0x3c0b_0912));

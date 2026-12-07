@@ -176,6 +176,15 @@ pub(crate) fn events(previous: &Snapshot, current: &Snapshot) -> Vec<(LogLevel, 
             );
         }
         out.push((LogLevel::Verbose, scripts));
+        let [parts_seen, parts_switched] = current.last_collision_reset;
+        out.push((
+            LogLevel::Verbose,
+            format!(
+                "quick respawn #{}: map collision: {parts_switched} of {parts_seen} part(s) in \
+                 those blocks switched back to their map state",
+                current.completed,
+            ),
+        ));
         if current.last_event_blocks_unloaded != 0 {
             out.push((
                 LogLevel::Verbose,
