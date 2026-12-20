@@ -1459,3 +1459,115 @@ fn decline_labels_cover_every_reason() {
     }
     assert_eq!(Decline::label(0), "none");
 }
+
+fn instruction(bank: u32, id: u32, args: &[u8]) -> Instruction {
+    let mut padded = [0; 12];
+    padded
+        .iter_mut()
+        .zip(args)
+        .for_each(|(slot, byte)| *slot = *byte);
+    Instruction {
+        bank,
+        id,
+        args: padded,
+    }
+}
+
+fn change_weather(kind: u8) -> Instruction {
+    instruction(2003, 68, &[kind, 0, 0, 0, 0, 0, 0x80, 0xbf, 0])
+}
+
+fn lot_wait(group: u8, state: u8) -> Instruction {
+    // Weather lot 3021.
+    instruction(3, 37, &[group, 0, 0, 0, 0xcd, 0x0b, 0, 0, state])
+}
+
+const PAUSE: (u32, u32) = (1001, 0);
+
+#[test]
+fn the_lot_event_holds_the_weather_it_forced_while_it_waits_for_the_lot_to_end() {
+    let pause = instruction(PAUSE.0, PAUSE.1, &[0, 0, 0x80, 0x3f]);
+    assert_eq!(
+        lot_force(&[change_weather(9), pause, lot_wait(0, 0)]),
+        Some(9)
+    );
+    // Waiting for a lot to start, or in a condition group, holds no force.
+    assert_eq!(lot_force(&[change_weather(9), pause, lot_wait(0, 1)]), None);
+    assert_eq!(
+        lot_force(&[change_weather(9), pause, lot_wait(243, 0)]),
+        None
+    );
+    // A wait after a clear, or with no force since the last label.
+    assert_eq!(
+        lot_force(&[change_weather(255), pause, lot_wait(0, 0)]),
+        None
+    );
+    let label = instruction(1014, 1, &[]);
+    assert_eq!(lot_force(&[change_weather(9), label, lot_wait(0, 0)]), None);
+    assert_eq!(lot_force(&[pause, pause, pause]), None);
+    assert_eq!(lot_force(&[]), None);
+}
+
+#[test]
+fn weather_types_map_to_the_ids_the_change_weather_command_uses() {
+    assert_eq!(weather_type_id(7), 11);
+    assert_eq!(weather_type_id(9), 31);
+    assert_eq!(weather_type_id(0), 0);
+    assert_eq!(weather_type_id(15), 52);
+    assert_eq!(weather_type_id(16), 81);
+    assert_eq!(weather_type_id(23), 88);
+    // Unknown types give 0, as the game's mapper does.
+    assert_eq!(weather_type_id(13), 0);
+    assert_eq!(weather_type_id(24), 0);
+}
+
+#[test]
+fn the_weather_request_leaves_what_a_load_would() {
+    // The gaol's force over a lot weather: the lot's weather, forced.
+    assert_eq!(weather_request(true, 11, Some(31)), Some(31));
+    // Already that.
+    assert_eq!(weather_request(true, 31, Some(31)), None);
+    // Unforced while the lot event holds a force: forced again, as the restarted event would.
+    assert_eq!(weather_request(false, 31, Some(31)), Some(31));
+    // A force with no lot behind it ends; no force, nothing to do.
+    assert_eq!(weather_request(true, 11, None), Some(WEATHER_CLEAR));
+    assert_eq!(weather_request(false, 20, None), None);
+}
+
+#[test]
+fn a_skipped_weather_reset_is_logged_apart_from_one_not_needed() {
+    assert_eq!(WeatherAction::Unchanged.code(), (0, 0));
+    assert_eq!(WeatherAction::Cleared.code(), (1, 0));
+    assert_eq!(WeatherAction::Forced(31).code(), (2, 31));
+    assert_eq!(WeatherAction::Skipped.code(), (3, 0));
+    assert_eq!(WeatherAction::Missing.code(), (4, 0));
+}
+
+#[test]
+fn only_characters_of_restarting_blocks_get_their_standby_reset() {
+    let restarting = [0x3c2a_2400, 0x3c2a_2500];
+    assert!(standby_resets(&restarting, Some(0x3c2a_2400)));
+    // A block whose scripts keep running keeps its characters' flags.
+    assert!(!standby_resets(&restarting, Some(0x3cff_ff55)));
+    // An unreadable block, or nothing to restart, changes nothing.
+    assert!(!standby_resets(&restarting, None));
+    assert!(!standby_resets(&[], Some(0x3c2a_2400)));
+}
+
+#[test]
+fn a_chr_set_table_yields_its_characters_and_skips_empty_slots() {
+    let mut table = vec![0u8; 4 * 16];
+    table[..8].copy_from_slice(&0x1000usize.to_le_bytes());
+    table[8..16].copy_from_slice(&0xdeadusize.to_le_bytes()); // second field of the entry
+    table[32..40].copy_from_slice(&0x2000usize.to_le_bytes());
+    assert_eq!(set_characters(&table).collect::<Vec<_>>(), [0x1000, 0x2000]);
+    // A trailing partial entry is ignored.
+    assert_eq!(set_characters(&table[..20]).collect::<Vec<_>>(), [0x1000]);
+}
+
+#[test]
+fn only_the_standby_ended_bit_is_cleared() {
+    assert_eq!(standby_cleared(0x7), Some(0x3));
+    assert_eq!(standby_cleared(0xff_fb), None);
+    assert_eq!(standby_cleared(0x4), Some(0));
+}

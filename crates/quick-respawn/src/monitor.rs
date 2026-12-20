@@ -185,6 +185,27 @@ pub(crate) fn events(previous: &Snapshot, current: &Snapshot) -> Vec<(LogLevel, 
                 current.completed,
             ),
         ));
+        let [standby, sky, weather, weather_id, sky_skipped] = current.last_scene_reset;
+        let weather = match weather {
+            1 => "forced weather ended".to_owned(),
+            2 => format!("weather {weather_id} forced"),
+            3 => "weather not reset (the game's request was busy or unreadable)".to_owned(),
+            4 => "weather not reset (no weather object)".to_owned(),
+            _ => "weather unchanged".to_owned(),
+        };
+        let skipped = if sky_skipped != 0 {
+            format!(" ({sky_skipped} skipped: a request was pending)")
+        } else {
+            String::new()
+        };
+        out.push((
+            LogLevel::Verbose,
+            format!(
+                "quick respawn #{}: scene: {standby} standby flag(s) cleared, {sky} sky \
+                 override(s) cleared{skipped}, {weather}",
+                current.completed,
+            ),
+        ));
         if current.last_event_blocks_unloaded != 0 {
             out.push((
                 LogLevel::Verbose,

@@ -1,6 +1,7 @@
 //! What a stock map reload would reset and the resident revive must reset itself: HUD, talk and
 //! talk scripts, map event scripts and their temporary flags, map collision, battle music, fall
-//! state, bosses, the bloodstain and the death count. Main thread only unless noted.
+//! state, bosses, weather, sky and standby state, the bloodstain and the death count. Main thread
+//! only unless noted.
 //!
 //! Items the rest of `respawn` uses are `pub(in crate::respawn)` here (`pub(super)` would mean
 //! `world` only) and re-exported by name below.
@@ -13,6 +14,7 @@ mod fall;
 mod flags;
 mod hud;
 mod music;
+mod scene;
 mod stain;
 mod talk;
 mod talk_scripts;
@@ -37,6 +39,7 @@ pub(super) use self::hud::{
 pub(super) use self::music::{
     RETRY_DIALOG_SOUND_PENDING, boss_music_stopped, clear_retry_dialog_sound, stop_boss_music,
 };
+pub(super) use self::scene::{SCENE_RESET, reset_scene};
 pub(super) use self::stain::{
     recheck_bloodstain, restore_bloodstain, stain_missing, stain_restore_due,
 };
@@ -60,6 +63,10 @@ pub(super) use self::{
     },
     hud::{boss_slot_address, hp_bar_shown},
     music::bgm_playing,
+    scene::{
+        Instruction, WeatherAction, lot_force, set_characters, standby_cleared, standby_resets,
+        weather_request, weather_type_id,
+    },
     stain::{StainAction, stain_action},
     talk::{hold_for_talk, playing_talk_ins, talk_entry_plays},
     talk_scripts::{BlockTalk, map_values, restartable},

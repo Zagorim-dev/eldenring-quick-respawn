@@ -85,9 +85,9 @@ pub(super) fn settled_long_enough(
         && settled_since_ms.is_some_and(|since| now_ms.saturating_sub(since) >= SETTLED_MS)
 }
 
-/// Death flags: the event module's animation request (+0x18), the dead-reset object (+8 state, 4 =
-/// pending), the recovery request (GameDataMan+0x8c); the Lua proxy's flags are [`LUA_FLAGS`].
-const EVENT_MODULE: usize = 0x58;
+/// Death flags: the event module's ([`CHR_EVENT_MODULE`]) animation request (+0x18), the
+/// dead-reset object (+8 state, 4 = pending), the recovery request (GameDataMan+0x8c); the Lua
+/// proxy's flags are [`LUA_FLAGS`].
 const EVENT_ANIMATION: usize = 0x18;
 const EVENT_MAN_DEAD_RESET: usize = 0x10;
 const DEAD_RESET_STATE: usize = 8;
@@ -169,7 +169,7 @@ pub(super) struct ReviveFields {
 impl ReviveFields {
     pub(super) fn resolve(base: usize, player: usize) -> Option<Self> {
         let modules = pointer_at(player + CHR_MODULES)?;
-        let event = object_at(modules + EVENT_MODULE, base, EVENT_VTABLE)?;
+        let event = object_at(modules + CHR_EVENT_MODULE, base, EVENT_VTABLE)?;
         let dead = object_at(
             event_man(base)? + EVENT_MAN_DEAD_RESET,
             base,
@@ -412,6 +412,8 @@ fn complete_native_revive(base: usize) {
         return;
     };
     if phase == WAIT_WORLD {
+        // Before the scripts start: a restarted standby event must find its enemies' flag off.
+        reset_scene(base);
         // The reset has recreated the block characters: start the maps' scripts again, as a stock
         // block load does. Their event 0 re-initialises every encounter from the saved flags. A
         // block left without its scripts (boss never waking, fog gate missing) must not be saved

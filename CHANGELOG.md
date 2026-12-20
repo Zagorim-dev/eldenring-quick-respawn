@@ -4,6 +4,9 @@
 
 - Fixed a regression from 0.2 that affected `respawn_at_gate`. Now only activating in properly
   gated boss fights.
+- Fixed the sky staying black and the evergaol's weather staying on after a quick respawn in an
+  evergaol. The sky and weather are now
+  put back as a normal respawn would.
 
 ## 0.2.4-beta
 

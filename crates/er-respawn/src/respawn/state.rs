@@ -263,6 +263,11 @@ pub struct Snapshot {
     /// Map collision parts of the blocks that restart seen, and those switched back to their
     /// map-data state.
     pub last_collision_reset: [u32; 2],
+    /// The last scene reset: characters whose standby-ended flag was cleared, areas whose event
+    /// sky override was cleared, the weather request (0 unchanged, 1 force ended, 2 forced, 3
+    /// skipped: the game's request was locked, busy or unreadable, 4 no weather object), the
+    /// forced weather id, and areas whose sky override was skipped (a request already pending).
+    pub last_scene_reset: [u32; 5],
     /// Deaths whose death-timed cover was not started because they will fall back (their
     /// respawn point is not in the block of the death).
     pub early_cover_skips: u32,
@@ -351,6 +356,9 @@ pub fn snapshot() -> Snapshot {
         }),
         last_collision_reset: std::array::from_fn(|i| {
             COLLISION_RESET.get(i).map_or(0, |cell| cell.load(Relaxed))
+        }),
+        last_scene_reset: std::array::from_fn(|i| {
+            SCENE_RESET.get(i).map_or(0, |cell| cell.load(Relaxed))
         }),
         early_cover_skips: EARLY_SKIPS.load(Relaxed),
         death_waits_cut: DEATH_WAITS_CUT.load(Relaxed),

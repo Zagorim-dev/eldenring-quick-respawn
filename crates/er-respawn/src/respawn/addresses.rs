@@ -107,10 +107,12 @@ pub(super) const MAP_SLOT: usize = 0x3d713b0;
 /// `WorldChrMan` slot; the main player at +0x1e508, the world reset state at +0x1e524.
 pub(super) const WORLD_SLOT: usize = 0x3d6d018;
 pub(super) const MAIN_PLAYER: usize = 0x1e508;
-/// `ChrIns` fields: its `ChrModules` (+0 data, +0x18 TimeAct, +0x58 event, +0x68 physics), its
-/// block id, its map origin and its body alpha (f32, 1.0 alive).
+/// `ChrIns` fields: its `ChrModules` (+0 data, +0x18 TimeAct, +0x58 event, +0x68 physics), the
+/// block it stands in (set for the player, -1 for most others), the block that owns it (from its
+/// handle, set for every map character), its map origin and its body alpha (f32, 1.0 alive).
 pub(super) const CHR_MODULES: usize = 0x190;
 pub(super) const CHR_BLOCK: usize = 0x38;
+pub(super) const CHR_OWNER_BLOCK: usize = 0x0c;
 pub(super) const CHR_ORIGIN: usize = 0x80;
 pub(super) const BODY_ALPHA: usize = 0x238;
 /// `ChrIns` handle of the collision part the character stands on (u32; a part when bits 28..30
@@ -405,6 +407,74 @@ pub(super) const HIT_STATE_WANTED: u8 = 2;
 pub(super) const HIT_AREAS_MAX: usize = 64;
 pub(super) const HIT_GROUPS_MAX: usize = 256;
 pub(super) const HIT_PARTS_MAX: usize = 16_384;
+
+// ---- Scene: weather, sky and characters' standby ----
+
+/// `WorldAreaWeather` slot. A map load builds a new one whose weather is the old one's from before
+/// any force (the saved weather at +0x94 while forced, else the current one at +0x28), unforced;
+/// the common weather events then force again what their active weather lots call for.
+pub(super) const WEATHER_SLOT: usize = 0x3d70410;
+/// Current weather id (u16) and the forced flag (u8).
+pub(super) const WEATHER_CURRENT_ID: usize = 0x2a;
+pub(super) const WEATHER_FORCED: usize = 0xf9;
+/// One-shot request, consumed by the next weather update: id (u16; `WEATHER_CLEAR` ends a force
+/// and restores the saved weather), lifespan (f32, -1 = none), immediate (u8), then the pending
+/// byte, written last. A force while already forced keeps the first force's saved weather.
+pub(super) const WEATHER_REQUEST_ID: usize = 0x88;
+pub(super) const WEATHER_REQUEST_LIFESPAN: usize = 0x8c;
+pub(super) const WEATHER_REQUEST_IMMEDIATE: usize = 0x90;
+pub(super) const WEATHER_REQUEST_PENDING: usize = 0x91;
+pub(super) const WEATHER_CLEAR: u16 = u16::MAX;
+/// u16: requests are only consumed while it is `u16::MAX`.
+pub(super) const WEATHER_REQUEST_LOCK: usize = 0x21c;
+/// Common event that forces the weather of each active weather lot, then waits for the lot to end.
+/// Its instance holds the next instruction at +0xd0, its event header at +0xa8 (instruction count
+/// +8, first instruction +0x10, relative) and its loaded file at +0xa0, whose +8 is the EMEVD data
+/// (instruction table offset +0x28, argument data offset +0x78). Instructions are 0x20 bytes: bank
+/// (u32), id (u32), argument length (u64), argument offset (u64).
+pub(super) const WEATHER_LOT_EVENT: u32 = 1030;
+pub(super) const EMK_EVENT_ID: usize = 0x30;
+pub(super) const EMK_EVENT_NEXT_INSTRUCTION: usize = 0xd0;
+pub(super) const EMK_EVENT_FILE: usize = 0xa0;
+pub(super) const EMK_EVENT_HEADER: usize = 0xa8;
+pub(super) const EMK_FILE_DATA: usize = 8;
+pub(super) const EMEVD_INSTRUCTIONS: usize = 0x28;
+pub(super) const EMEVD_ARGUMENTS: usize = 0x78;
+pub(super) const EVENT_INSTRUCTION_COUNT: usize = 8;
+pub(super) const EVENT_FIRST_INSTRUCTION: usize = 0x10;
+pub(super) const INSTRUCTION_SIZE: usize = 0x20;
+pub(super) const INSTRUCTION_ARG_LENGTH: usize = 8;
+pub(super) const INSTRUCTION_ARG_OFFSET: usize = 0x10;
+/// `CSWorldSceneDrawParamManager` slot and vtable: a list (head node at +0x30; node next +0, entry
+/// +0x10) of one `CSWorldAreaBlockSceneDrawParam` (vtable below) per loaded area.
+pub(super) const SCENE_DRAW_SLOT: usize = 0x3d765e8;
+pub(super) const SCENE_DRAW_VTABLE: usize = 0x2b5a4a0;
+pub(super) const SCENE_DRAW_LIST: usize = 0x30;
+pub(super) const SCENE_DRAW_NODE_ENTRY: usize = 0x10;
+pub(super) const SCENE_AREA_VTABLE: usize = 0x2b5a200;
+/// Areas walked at most.
+pub(super) const SCENE_AREAS_MAX: usize = 64;
+/// An area's event gparam override: pending (u8), requested id (i32), active id (i32, -1 = none).
+/// The next frame update replaces the active override with the requested one. A new area starts
+/// with none, and only an event command clears one.
+pub(super) const GPARAM_PENDING: usize = 0x118;
+pub(super) const GPARAM_REQUESTED: usize = 0x11c;
+pub(super) const GPARAM_ACTIVE: usize = 0x120;
+pub(super) const GPARAM_NONE: i32 = -1;
+/// `WorldChrMan`'s character sets: pointers at +0x1ded8; a set holds its capacity (u32) at +0x10
+/// and its entries (16 bytes, character first) at +0x18.
+pub(super) const CHR_SETS: usize = 0x1ded8;
+pub(super) const CHR_SET_COUNT: usize = 196;
+pub(super) const CHR_SET_CAPACITY: usize = 0x10;
+pub(super) const CHR_SET_ENTRIES: usize = 0x18;
+pub(super) const CHR_SET_ENTRY_SIZE: usize = 0x10;
+/// Entries per set walked at most.
+pub(super) const CHR_SET_CAPACITY_MAX: usize = 4096;
+/// ChrModules+0x58, the event module ([`EVENT_VTABLE`]): flags (u32) at +0x24, bit 2 = the
+/// special standby has ended (set by an event command, cleared only by the constructor).
+pub(super) const CHR_EVENT_MODULE: usize = 0x58;
+pub(super) const CHR_EVENT_FLAGS: usize = 0x24;
+pub(super) const STANDBY_ENDED: u32 = 4;
 
 // ---- Fall state ----
 
