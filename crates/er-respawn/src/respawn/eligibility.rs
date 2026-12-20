@@ -237,7 +237,7 @@ pub(super) fn respawn_point_elsewhere(base: usize, player: usize) -> bool {
         return false;
     };
     // A gate respawn stays in this block, wherever the respawn point is.
-    if gate_route(game_man, source, || boss_seen(base)).is_ok() {
+    if gate_route(base, game_man, source, || boss_seen(base)).is_ok() {
         return false;
     }
     let spawn_point = mem::read::<u32>(game_man + GAME_MAN_SPAWN_POINT);
@@ -288,7 +288,7 @@ pub(super) fn eligibility(base: usize) -> Result<ProbeContext, Ineligible> {
     let staged = mem::read::<u32>(game_man + GAME_MAN_STAGED_BLOCK).unwrap_or(u32::MAX);
     let entity = mem::read::<u32>(game_man + GAME_MAN_SPAWN_POINT).unwrap_or(u32::MAX);
     // `respawn_at_gate`: the revive stays in the player's block, wherever the grace is.
-    let gate_skip = gate_route(game_man, source, fight_noted).err();
+    let gate_skip = gate_route(base, game_man, source, fight_noted).err();
     let gate = gate_skip.is_none();
     let destination = if gate { source } else { staged };
     let located_code = |check: u32| Ineligible {
@@ -367,7 +367,11 @@ pub(super) fn eligibility(base: usize) -> Result<ProbeContext, Ineligible> {
         destination,
         staged,
         gate,
-        gate_skip: gate_skip.unwrap_or(0),
+        gate_skip: gate_skip.map_or(0, |skip| {
+            logged_skip(skip, CHOICE_HELPER.load(Relaxed) != 0, || {
+                gate_route(base, game_man, source, || boss_seen(base))
+            })
+        }),
         entity,
         source,
         special_id,

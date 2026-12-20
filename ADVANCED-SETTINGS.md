@@ -12,7 +12,7 @@ These are already in `quick_respawn.ini`.
 | `quick_respawn` | `disabled` / `boss_only` / `enabled` | `boss_only` | Which deaths skip the loading screen: none, only those in a boss fight, or any death close to where you respawn. |
 | `respawn_effect` | `black` / `grace` / `grace_veil` / `gold_fog` / `grey_fog` | `black` | What hides the world reset: a plain fade, a grace light, the same light over your death scene, or a fog wall. |
 | `respawn_speed` | `safe` / `fast` / `instant` | `fast` | How quickly you are back up. `safe` keeps the game's own death timing. |
-| `respawn_at_gate` | `true` / `false` | `false` | After a boss death, respawn in front of the fog gate. |
+| `respawn_at_gate` | `true` / `false` | `false` | After a boss death, respawn in front of the fog gate (bosses without one: the normal respawn). |
 | `kill_key` | `F1` to `F24`, or `off` | `off` | A key that kills your character, for practice. |
 | `faster_loading_screens` | `true` / `false` | `true` | Shortens the loading screens that remain. |
 | `log_level` | `verbose` / `normal` / `error` / `off` | `verbose` | How much `quick_respawn.log` records. |

@@ -68,6 +68,13 @@ pub(super) const DEATH_UPDATE_STEAL: usize = 6;
 /// block's live frame, as a load does. Returns 0 when the block's area is unavailable.
 pub(super) const RESTORE_POSE: usize = 0x67e4c0;
 pub(super) const RESTORE_POSE_ENTRY: [u8; 8] = [0x40, 0x53, 0x56, 0x57, 0x48, 0x83, 0xec, 0x50];
+/// `PlayRegionParam::IsPcPosSave(&play_region)`: whether the game keeps recording that pose in
+/// the play region. A boss arena says no while its boss lives, which holds the pose at the gate.
+pub(super) const IS_PC_POS_SAVE: usize = 0xa62030;
+pub(super) const IS_PC_POS_SAVE_ENTRY: [u8; 8] = [0x48, 0x83, 0xec, 0x38, 0x48, 0x8b, 0xd1, 0x48];
+/// `FieldArea` slot; the player's play region id (u32) at +0xe8.
+pub(super) const FIELD_AREA_SLOT: usize = 0x3d70268;
+pub(super) const FIELD_AREA_PLAY_REGION: usize = 0xe8;
 /// The game's save / load request service, run once per frame: turns the save request
 /// (GameMan+0xb72) into a save. Hooked to do nothing while a respawn runs, so a request raised
 /// meanwhile waits instead of saving a half-reset world.

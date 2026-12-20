@@ -22,7 +22,7 @@ respawn_speed = safe, fast or instant (default: fast)
     How quickly you are back up. safe keeps the game's own death timing.
 
 respawn_at_gate = true or false (default: false)
-    After a boss death, respawn in front of the fog gate.
+    After a boss death, respawn in front of the fog gate (bosses without one: the normal respawn).
 
 kill_key = F1 to F24, or off (default: off)
     A key that kills your character, for practice.

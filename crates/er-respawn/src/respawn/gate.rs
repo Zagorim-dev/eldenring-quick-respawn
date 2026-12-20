@@ -1,9 +1,8 @@
 //! `respawn_at_gate`: after a boss death, respawn in front of the fog gate the player came through
 //! instead of at the grace. The position is GameMan's last standing pose, which the game keeps
-//! for a reload mid-fight and which stops following the player inside a boss arena. The revive
-//! happens in the player's own block; the grace's block is neither checked nor used
-//! ([`gate_route`]), except by a fallback to the game's loading respawn. A Stake of Marika in
-//! reach does not change it: the gate takes the death and no choice opens. Main thread.
+//! for a reload mid-fight and which stops following the player inside a boss arena; where it still
+//! follows him there is no gate and the death respawns as usual. The revive happens in the player's
+//! own block ([`gate_route`]); a Stake of Marika in reach does not change it. Main thread.
 
 use super::*;
 
@@ -19,6 +18,16 @@ const SKIP_NO_POSE: u32 = 2;
 const SKIP_OTHER_BLOCK: u32 = 3;
 const SKIP_NO_FIGHT: u32 = 4;
 const SKIP_UNRESOLVED: u32 = 5;
+const SKIP_POSE_FOLLOWS: u32 = 6;
+const SKIP_CHOICE: u32 = 7;
+
+/// [`POSE_REGION`] values.
+const REGION_UNREAD: u32 = 0;
+const REGION_HOLDS: u32 = 1;
+const REGION_FOLLOWS: u32 = 2;
+/// Whether the game held the pose where the player was when this death began. Read at the first
+/// dead frame: a boss that dies after the player releases its arena before the death step.
+static POSE_REGION: AtomicU32 = AtomicU32::new(REGION_UNREAD);
 
 /// The last [`gate_pose`] decision (see the codes above); copied to the snapshot at completion.
 pub(super) static GATE_DECISION: AtomicU32 = AtomicU32::new(0);
@@ -41,6 +50,8 @@ pub fn gate_label(code: u32) -> &'static str {
         SKIP_OTHER_BLOCK => "the gate position is in another map block than the player",
         SKIP_NO_FIGHT => "the death was not in a boss fight (no boss bar)",
         SKIP_UNRESOLVED => "the game could not place the gate position",
+        SKIP_POSE_FOLLOWS => "this boss has no fog gate; normal respawn point",
+        SKIP_CHOICE => "the Stake of Marika / grace choice picked the respawn",
         _ => "unknown",
     }
 }
@@ -50,9 +61,18 @@ pub fn gate_label(code: u32) -> &'static str {
 pub(super) fn forget_boss_fight(base: usize) {
     FIGHT_NOTED.store(false, Relaxed);
     FIGHT_ACTIVE.store(false, Relaxed);
-    if BOSS_DEATH.load(Relaxed) && !player_dead(base) {
+    let latched = BOSS_DEATH.load(Relaxed) || POSE_REGION.load(Relaxed) != REGION_UNREAD;
+    if latched && !player_dead(base) {
         BOSS_DEATH.store(false, Relaxed);
+        POSE_REGION.store(REGION_UNREAD, Relaxed);
     }
+}
+
+/// Drops what this death latched, so a death the game handled while the respawn was paused
+/// leaves nothing for the next one.
+pub(super) fn drop_death_latches() {
+    BOSS_DEATH.store(false, Relaxed);
+    POSE_REGION.store(REGION_UNREAD, Relaxed);
 }
 
 fn player_dead(base: usize) -> bool {
@@ -69,6 +89,46 @@ pub(super) fn watch_boss_fight(base: usize) {
     if boss_read_due(wanted, BOSS_DEATH.load(Relaxed), || player_dead(base)) {
         boss_seen(base);
     }
+    if RESPAWN_AT_GATE.load(Relaxed)
+        && POSE_REGION.load(Relaxed) == REGION_UNREAD
+        && player_dead(base)
+    {
+        POSE_REGION.store(read_pose_region(base), Relaxed);
+    }
+}
+
+/// Asks the game, as its pose recorder does every frame, whether the player's play region records
+/// his pose. Unreadable counts as following: the normal respawn is the safe one. Main thread.
+fn read_pose_region(base: usize) -> u32 {
+    let region = mem::read::<usize>(base + FIELD_AREA_SLOT)
+        .filter(|&field| field != 0)
+        .and_then(|field| mem::read::<u32>(field + FIELD_AREA_PLAY_REGION))
+        .filter(|&id| id != 0 && id != u32::MAX);
+    let Some(region) = region else {
+        return REGION_FOLLOWS;
+    };
+    type IsPcPosSave = unsafe extern "system" fn(*const u32) -> u8;
+    // SAFETY: entry bytes are checked before arming. The game makes this call on the main thread
+    // with the same play region every frame while the player lives; it only reads params and flags,
+    // reads just the u32 id, and an id without a param row falls back to the param's row 0.
+    let saves =
+        unsafe { std::mem::transmute::<usize, IsPcPosSave>(base + IS_PC_POS_SAVE)(&region) };
+    if saves == 0 {
+        REGION_HOLDS
+    } else {
+        REGION_FOLLOWS
+    }
+}
+
+/// Whether the gate pose stayed behind when the player entered the fight ([`POSE_REGION`]), read
+/// now if the first dead frame was missed.
+fn pose_held(base: usize) -> bool {
+    let mut region = POSE_REGION.load(Relaxed);
+    if region == REGION_UNREAD {
+        region = read_pose_region(base);
+        POSE_REGION.store(region, Relaxed);
+    }
+    region == REGION_HOLDS
 }
 
 /// [`watch_boss_fight`]'s decision; `dead` is read only with an option on and no bar seen yet.
@@ -118,11 +178,13 @@ pub(super) fn boss_only_check(boss_only: bool, boss_death: impl FnOnce() -> bool
 }
 
 /// Whether the recorded pose is a usable gate for this death; the error is a skip code.
+/// `pose_held` is asked last, only when everything else holds.
 pub(super) fn gate_check(
     valid: bool,
     pose_block: u32,
     player_block: u32,
     boss_fight: bool,
+    pose_held: impl FnOnce() -> bool,
 ) -> Result<(), u32> {
     if !valid {
         return Err(SKIP_NO_POSE);
@@ -133,7 +195,20 @@ pub(super) fn gate_check(
     if !boss_fight {
         return Err(SKIP_NO_FIGHT);
     }
+    if !pose_held() {
+        return Err(SKIP_POSE_FOLLOWS);
+    }
     Ok(())
+}
+
+/// The skip code logged for a death off the gate route. After a Stake / grace choice the death step
+/// no longer sees the fight (the dialog's frames forget it), so the reason is judged `again` with
+/// the bar seen while dying. The route itself is not changed.
+pub(super) fn logged_skip(skip: u32, choice: bool, again: impl FnOnce() -> Result<(), u32>) -> u32 {
+    if skip != SKIP_NO_FIGHT || !choice {
+        return skip;
+    }
+    again().err().unwrap_or(SKIP_CHOICE)
 }
 
 /// The boss-fight state latched for this death by [`note_boss_fight`] (the death step).
@@ -142,11 +217,13 @@ pub(super) fn fight_noted() -> bool {
 }
 
 /// Whether this death respawns at the gate: the option is on, the death was in a boss fight
-/// (`boss_fight`), and GameMan holds a gate pose in the player's own block (`source`). The error
-/// is a skip code (0 = option off). `boss_fight` is called only with the option on: the death step
-/// passes [`fight_noted`]; the death-timed cover, which decides before [`note_boss_fight`] ran,
-/// passes [`boss_seen`]. The pose is placed later by [`gate_pose`].
+/// (`boss_fight`), and GameMan holds a gate pose in the player's own block (`source`) that stayed
+/// behind when the fight began ([`pose_held`]). The error is a skip code (0 = option off).
+/// `boss_fight` is called only with the option on: the death step passes [`fight_noted`]; the
+/// death-timed cover, which decides before [`note_boss_fight`] ran, passes [`boss_seen`]. The pose
+/// is placed later by [`gate_pose`]. Main thread.
 pub(super) fn gate_route(
+    base: usize,
     game_man: usize,
     source: u32,
     boss_fight: impl FnOnce() -> bool,
@@ -158,7 +235,7 @@ pub(super) fn gate_route(
         && mem::read::<[f32; 3]>(game_man + GATE_POSITION)
             .is_some_and(|position| position.iter().all(|v| v.is_finite()));
     let block = mem::read::<u32>(game_man + GATE_BLOCK).unwrap_or(u32::MAX);
-    gate_check(valid, block, source, boss_fight())
+    gate_check(valid, block, source, boss_fight(), || pose_held(base))
 }
 
 /// Whether the main player's death now is on the gate route ([`gate_route`]). Such a death goes to
@@ -171,7 +248,7 @@ pub(super) fn gate_takes_death(base: usize, boss_fight: impl FnOnce() -> bool) -
     else {
         return false;
     };
-    gate_route(game_man, source, boss_fight).is_ok()
+    gate_route(base, game_man, source, boss_fight).is_ok()
 }
 
 /// Whether the game is left to open its Stake / grace choice: a retry point is set and the gate
@@ -213,12 +290,43 @@ mod tests {
 
     #[test]
     fn the_gate_needs_every_condition_and_names_the_first_that_fails() {
-        assert_eq!(gate_check(true, 7, 7, true), Ok(()));
-        assert_eq!(gate_check(false, 7, 7, true), Err(SKIP_NO_POSE));
+        let held = || true;
+        assert_eq!(gate_check(true, 7, 7, true, held), Ok(()));
+        assert_eq!(gate_check(false, 7, 7, true, held), Err(SKIP_NO_POSE));
         // Only the player's own block counts; where the grace is does not enter the check.
-        assert_eq!(gate_check(true, 7, 8, true), Err(SKIP_OTHER_BLOCK));
-        assert_eq!(gate_check(true, 7, 7, false), Err(SKIP_NO_FIGHT));
-        assert_eq!(gate_check(false, 7, 8, false), Err(SKIP_NO_POSE));
+        assert_eq!(gate_check(true, 7, 8, true, held), Err(SKIP_OTHER_BLOCK));
+        assert_eq!(gate_check(true, 7, 7, false, held), Err(SKIP_NO_FIGHT));
+        assert_eq!(gate_check(false, 7, 8, false, held), Err(SKIP_NO_POSE));
+    }
+
+    #[test]
+    fn a_boss_death_after_a_stake_choice_logs_its_real_reason() {
+        // Choice in a boss fight: judged again with the bar seen while dying.
+        assert_eq!(
+            logged_skip(SKIP_NO_FIGHT, true, || Err(SKIP_POSE_FOLLOWS)),
+            SKIP_POSE_FOLLOWS
+        );
+        assert_eq!(
+            logged_skip(SKIP_NO_FIGHT, true, || Err(SKIP_NO_FIGHT)),
+            SKIP_NO_FIGHT
+        );
+        assert_eq!(logged_skip(SKIP_NO_FIGHT, true, || Ok(())), SKIP_CHOICE);
+        // No choice, or another reason: logged as decided, and nothing is judged again.
+        let unasked = || -> Result<(), u32> { panic!("judged again") };
+        assert_eq!(logged_skip(SKIP_NO_FIGHT, false, unasked), SKIP_NO_FIGHT);
+        assert_eq!(logged_skip(SKIP_NO_POSE, true, unasked), SKIP_NO_POSE);
+    }
+
+    #[test]
+    fn a_pose_that_follows_the_player_is_no_gate() {
+        assert_eq!(
+            gate_check(true, 7, 7, true, || false),
+            Err(SKIP_POSE_FOLLOWS)
+        );
+        // The game is asked only once everything else holds.
+        let unasked = || -> bool { panic!("asked") };
+        assert_eq!(gate_check(true, 7, 7, false, unasked), Err(SKIP_NO_FIGHT));
+        assert_eq!(gate_check(false, 7, 7, true, unasked), Err(SKIP_NO_POSE));
     }
 
     #[test]
@@ -256,6 +364,8 @@ mod tests {
             SKIP_OTHER_BLOCK,
             SKIP_NO_FIGHT,
             SKIP_UNRESOLVED,
+            SKIP_POSE_FOLLOWS,
+            SKIP_CHOICE,
         ];
         for (index, code) in codes.iter().enumerate() {
             assert_ne!(gate_label(*code), "unknown");

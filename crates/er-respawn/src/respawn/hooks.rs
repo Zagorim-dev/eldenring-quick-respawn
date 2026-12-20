@@ -253,6 +253,7 @@ fn update_bypass(base: usize, step: usize, status: Status) -> bool {
     }
     if status == Status::Armed && !AUTO_ENABLED.load(Relaxed) {
         swap_status(Status::Armed, Status::Off);
+        drop_death_latches();
         return false;
     }
     let game_man = game_man(base);

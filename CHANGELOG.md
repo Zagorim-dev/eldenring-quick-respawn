@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a regression from 0.2 that affected `respawn_at_gate`. Now only activating in properly
+  gated boss fights.
+
 ## 0.2.4-beta
 
 - Fixed bosses that change their arena mid-fight (such as Morgott's second phase) falling through
