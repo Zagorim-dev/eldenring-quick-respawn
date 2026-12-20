@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5-beta
 
 - Fixed a regression from 0.2 that affected `respawn_at_gate`. Now only activating in properly
   gated boss fights.
